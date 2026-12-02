@@ -5,8 +5,10 @@
 - `graph` and `related` take `--min-tasks N` and `--min-lift X`, which leave
   out pairs read in fewer distinct tasks or with a lower lift. `graph
   --communities` groups the kept pairs' files by deterministic Louvain
-  modularity and reports each group of two or more files with its kept pairs
-  and their summed support, and the grouping's modularity.
+  modularity, with gains compared exactly and every group split into the
+  pieces its kept pairs connect, and reports each group of two or more files
+  with how many kept pairs join its members and their summed support, and the
+  grouping's modularity.
 - `preload` takes `--set NAME=PATH`, repeatable, and reports in `sets`, for
   each set and each k from 1 to its size, the samples that read at least k of
   its members, their share and distinct tasks, and the step at which each
