@@ -188,6 +188,9 @@ fn graph_pairs_classes_and_never_a_class_with_itself() {
         evidence: Evidence::Recorded,
         classes: plan_classes(),
         min_support: 1,
+        min_tasks: 1,
+        min_lift: 0.0,
+        communities: false,
     };
     let graph = graph::build(&events, &any(), &options).unwrap();
     assert_eq!(graph.samples, 2);
@@ -290,6 +293,9 @@ fn copies_merge_their_steps_bytes_and_next_step_pairs() {
         evidence: Evidence::Recorded,
         classes: copies(),
         min_support: 1,
+        min_tasks: 1,
+        min_lift: 0.0,
+        communities: false,
     };
     let graph = graph::build(&events, &any(), &options).unwrap();
     let next: Vec<_> = graph.edges.iter().map(|e| e.next_step_support).collect();

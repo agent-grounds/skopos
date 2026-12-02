@@ -1,6 +1,7 @@
-//! Empirical associations over separate context samples. §FS-analysis.2
+//! Empirical associations over separate context samples. §FS-analysis.2 §FS-analysis.2.2
 
 use crate::classes::{Classes, Folded};
+use crate::communities::{self, Communities};
 use crate::event::*;
 use crate::selection::{Evidence, Scope};
 use anyhow::{Result, ensure};
@@ -39,7 +40,11 @@ pub struct Graph {
     pub samples: usize,
     pub distinct_tasks: usize,
     pub min_support: usize,
+    pub min_tasks: usize,
+    pub min_lift: f64,
     pub edges: Vec<Edge>,
+    /// Null unless asked for. §FS-analysis.2.2
+    pub communities: Option<Communities>,
 }
 
 #[derive(Default)]
@@ -61,15 +66,28 @@ pub struct Options {
     pub evidence: Evidence,
     pub classes: Classes,
     pub min_support: usize,
+    /// Leave out pairs read in fewer distinct tasks.
+    pub min_tasks: usize,
+    /// Leave out pairs whose lift is lower.
+    pub min_lift: f64,
+    /// Group the kept pairs' files into communities.
+    pub communities: bool,
 }
 
 pub fn build(events: &[Event], scope: &Scope, options: &Options) -> Result<Graph> {
     let Options {
         evidence,
         min_support,
+        min_tasks,
+        min_lift,
         ..
     } = *options;
     ensure!(min_support > 0, "minimum support must be positive");
+    ensure!(min_tasks > 0, "minimum tasks must be positive");
+    ensure!(
+        min_lift.is_finite() && min_lift >= 0.0,
+        "minimum lift must be a finite number, not negative"
+    );
     let mut classes = options.classes.counter();
     let completed: BTreeSet<_> = events
         .iter()
@@ -130,12 +148,13 @@ pub fn build(events: &[Event], scope: &Scope, options: &Options) -> Result<Graph
     }
     let mut edges = Vec::new();
     for ((source, target), pair) in pairs {
-        if pair.support < min_support {
-            continue;
-        }
         let a = counts[&source];
         let b = counts[&target];
         let support = pair.support;
+        let lift = support as f64 * samples.len() as f64 / (a as f64 * b as f64);
+        if support < min_support || pair.tasks.len() < min_tasks || lift < min_lift {
+            continue;
+        }
         edges.push(Edge {
             source,
             target,
@@ -145,7 +164,7 @@ pub fn build(events: &[Event], scope: &Scope, options: &Options) -> Result<Graph
             target_samples: b,
             conditional_probability: support as f64 / a as f64,
             jaccard: support as f64 / (a + b - support) as f64,
-            lift: support as f64 * samples.len() as f64 / (a as f64 * b as f64),
+            lift,
             next_step_support: pair.next,
             next_step_probability: pair.next as f64 / a as f64,
         });
@@ -170,6 +189,9 @@ pub fn build(events: &[Event], scope: &Scope, options: &Options) -> Result<Graph
         samples: samples.len(),
         distinct_tasks: tasks.len(),
         min_support,
+        min_tasks,
+        min_lift,
+        communities: options.communities.then(|| communities::detect(&edges)),
         edges,
     })
 }

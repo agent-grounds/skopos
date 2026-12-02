@@ -74,7 +74,13 @@ pub(crate) enum Command {
         selection: Selection,
     },
     /// Show associations for one historical revision, or pooled across revisions.
-    Graph(Selection),
+    Graph {
+        #[command(flatten)]
+        selection: Selection,
+        /// Group the kept pairs' files into communities (deterministic Louvain modularity).
+        #[arg(long)]
+        communities: bool,
+    },
     /// Sum run reports per file and per agent across a repository's completed runs.
     Corpus {
         #[command(flatten)]
@@ -156,6 +162,12 @@ pub(crate) struct Selection {
     pub(crate) classes: ClassArgs,
     #[arg(long, default_value_t = 2)]
     pub(crate) min_support: usize,
+    /// Leave out pairs read together in fewer distinct tasks.
+    #[arg(long, default_value_t = 1)]
+    pub(crate) min_tasks: usize,
+    /// Leave out pairs whose lift is lower.
+    #[arg(long, default_value_t = 0.0)]
+    pub(crate) min_lift: f64,
 }
 
 /// Paths counted as one, such as a plan's files under each ticket's directory. §FS-analysis.8
