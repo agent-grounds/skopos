@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `import-praktor` takes `--agent ID`, which names every session's agent in
+  place of the harness, such as the Rhei state that started it. `graph`,
+  `related` and `corpus` take `--agent ID`, repeatable, to count only those
+  agents' events, and report the choice in `selected_agents`, null for every
+  agent.
 - New `import-praktor FILE` (`-` for stdin, `skopos.import-praktor.v1`) imports
   a `praktor events` v1 stream: reads, edits and context boundaries, with
   repository, worktree and revision derived by running git in each session's

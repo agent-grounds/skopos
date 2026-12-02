@@ -15,6 +15,8 @@ use std::collections::BTreeSet;
 
 pub struct Options {
     pub task: Option<String>,
+    /// The caller's name for every session's agent, else the harness. §FS-praktor.2
+    pub agent: Option<String>,
     pub complete: bool,
 }
 
@@ -151,7 +153,11 @@ pub fn session(
     let mut b = Builder {
         run: id,
         task,
-        agent: header.harness.as_deref().unwrap_or("unknown"),
+        agent: options
+            .agent
+            .as_deref()
+            .or(header.harness.as_deref())
+            .unwrap_or("unknown"),
         on,
         model: header.model.clone(),
         epoch: 0,

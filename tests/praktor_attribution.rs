@@ -39,6 +39,31 @@ fn the_header_commit_wins_and_options_name_repository_and_task() {
 }
 
 #[test]
+fn the_agent_option_names_every_session_for_views_to_select() {
+    let site = Site::new();
+    let output = site.import(&site.stream(READ), &["--complete", "--agent", "implement"]);
+    let run = output["sessions"][0]["run_id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let events = site.events(&run);
+    assert!(!events.is_empty() && events.iter().all(|e| e["agent_id"] == "implement"));
+    let view = |command: &str, agent: &str| {
+        let args = [command, "--repository", "demo/work", "--any-revision"];
+        let run = site.skopos(&[&args[..], &["--agent", agent]].concat(), None);
+        assert!(run.ok, "{}", run.err);
+        run.out
+    };
+    let named = view("corpus", "implement");
+    assert_eq!(
+        (&named["runs"], &named["selected_agents"]),
+        (&json!(1), &json!(["implement"]))
+    );
+    assert_eq!(view("corpus", "review")["runs"], 0);
+    assert_eq!(view("graph", "review")["samples"], 0);
+}
+
+#[test]
 fn a_session_in_a_subdirectory_belongs_to_its_checkout() {
     let site = Site::new();
     fs::create_dir(format!("{}/src", site.root)).unwrap();
