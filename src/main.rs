@@ -109,7 +109,8 @@ enum Command {
 struct Selection {
     #[command(flatten)]
     scope: ScopeArgs,
-    /// Which reads count: recorded tool returns, or all reads including inferred ones.
+    /// Which reads count: recorded tool returns, every tool return including inferred
+    /// ones, or all reads including harness attachments.
     #[arg(long, value_enum, default_value_t = EvidenceArg::Recorded)]
     evidence: EvidenceArg,
     #[arg(long, default_value_t = 2)]
@@ -157,6 +158,7 @@ impl RevisionArgs {
 #[derive(Clone, Copy, ValueEnum)]
 enum EvidenceArg {
     Recorded,
+    Returned,
     All,
 }
 
@@ -164,6 +166,7 @@ impl From<EvidenceArg> for Evidence {
     fn from(arg: EvidenceArg) -> Self {
         match arg {
             EvidenceArg::Recorded => Evidence::Recorded,
+            EvidenceArg::Returned => Evidence::Returned,
             EvidenceArg::All => Evidence::All,
         }
     }

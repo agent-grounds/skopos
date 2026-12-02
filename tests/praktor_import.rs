@@ -251,6 +251,11 @@ fn recorded_evidence_leaves_harness_attachments_out() {
         run.out
     };
     assert_eq!(related("recorded")["edges"], json!([]));
+    assert_eq!(
+        related("returned")["edges"],
+        json!([]),
+        "attachments are not returned"
+    );
     let all = related("all");
     let edge = all["edges"]
         .as_array()

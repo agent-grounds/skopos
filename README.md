@@ -38,7 +38,8 @@ snapshot is safe and adds no duplicate events. [§FS-ledger.1](requirements.md#1
 - `related` and `graph` reports: support, distinct-task support, conditional
   probability, Jaccard, lift, and next-step probability. Each names one
   `--revision` or pools runs with `--any-revision`, and counts recorded reads
-  unless `--evidence all` opts into inferred ones. `--agent ID` selects roles.
+  unless `--evidence returned` opts into inferred tool returns, or `all` also into
+  harness attachments. `--agent ID` selects roles.
 - A `corpus` report: run reports summed per file and per agent across a
   repository's completed runs, for every agent or those `--agent` selects.
 - Separate agent/session/model/epoch samples, optional requested/delivered ranges
@@ -118,9 +119,11 @@ billing, or proven savings. Co-reading is neither dependency nor proof that
 preloading the pair helps. Minimum support defaults to two samples; inspect
 distinct task support and validate on held-out tasks. [§FS-analysis](requirements.md#fs-analysis-descriptive-context-profiles)
 
-Both widening options are opt-in and say so in their output. `--evidence all`
-counts reads inferred from shell commands, which may name a file whose text
-the agent never received; the `evidence` field records the choice.
+Both widening options are opt-in and say so in their output. `--evidence
+returned` counts reads inferred from shell commands, which may name a file whose
+text the agent never received; `all` adds the instruction files a harness
+attaches to nearly every context, which make every lift larger. The `evidence`
+field records the choice.
 `--any-revision` serves transcripts captured without a revision, and its output
 sets `revision_selection` to `mixed`: one path may name different content in
 different runs. A `corpus` summary sums run reports and so compares workloads,
