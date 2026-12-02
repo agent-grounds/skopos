@@ -289,8 +289,9 @@ harness attaches its instruction files to nearly every sample, whatever the
 task. `--evidence returned` counts what a tool returned or the model was
 submitted, recorded or inferred, and excludes harness-attached and
 filesystem-only reads. It keeps the shell reads `all` adds and leaves out the
-attachments, whose lift is near 1 and which make a sample of a context that
-read nothing else, so that every lift's sample count grows. The `evidence`
+attachments, whose lift is near 1 and which turn a context that read nothing
+else into a sample, and so grow the sample count every lift is multiplied by.
+The `evidence`
 field states what was counted; the default keeps its wording, and the others
 say what they included. No choice changes run reports.
 

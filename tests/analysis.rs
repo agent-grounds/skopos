@@ -248,6 +248,17 @@ fn inferred_evidence_and_pooled_revisions_are_explicit_opt_ins() {
     assert_eq!(recorded.revision.as_deref(), Some("revision-1"));
     assert_eq!(recorded.revision_selection, "exact");
 
+    let returned = graph::build(&events, &exact(), Evidence::Returned, 1).unwrap();
+    let edge = returned
+        .edges
+        .iter()
+        .find(|e| e.source == "a" && e.target == "b");
+    assert_eq!(
+        (returned.samples, edge.map(|e| e.support)),
+        (3, Some(2)),
+        "a shell read counts, filesystem-only access does not"
+    );
+
     let all = graph::build(&events, &exact(), Evidence::All, 1).unwrap();
     assert_eq!(all.samples, 3);
     assert!(all.evidence.contains("inferred and filesystem-only"));

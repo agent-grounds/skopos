@@ -251,12 +251,13 @@ fn recorded_evidence_leaves_harness_attachments_out() {
         run.out
     };
     assert_eq!(related("recorded")["edges"], json!([]));
-    assert_eq!(
-        related("returned")["edges"],
-        json!([]),
-        "attachments are not returned"
-    );
+    let returned = related("returned");
+    assert_eq!(returned["edges"], json!([]), "attachments are not returned");
     let all = related("all");
+    assert!(
+        returned["samples"].as_u64() < all["samples"].as_u64(),
+        "a context of attachments alone is a sample only under all: {returned} {all}"
+    );
     let edge = all["edges"]
         .as_array()
         .unwrap()
