@@ -221,6 +221,11 @@ fn revision_and_evidence_selections_are_explicit_on_the_cli() {
     ));
     assert_eq!(classed["path_classes"][0]["name"], "a");
     assert_eq!(classed["distinct_files"], 1, "b is counted as a");
+    let set = success(invoke(
+        &db,
+        &[&preload_args[..], &["--set", "s=a", "--set", "s=b"]].concat(),
+    ));
+    assert_eq!(set["sets"][0]["read"][1]["at_least"], 2);
     let refused = invoke(&db, &[&preload_args[..], &["--class", "b/**=a"]].concat());
     assert!(!refused.status.success() && refused.stdout.is_empty());
     let absent = dir.path().join("absent.sqlite3");

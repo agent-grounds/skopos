@@ -7,6 +7,7 @@ use common::*;
 use skopos::classes::{Classes, Folded};
 use skopos::event::*;
 use skopos::selection::{Evidence, Revisions, Scope};
+use skopos::sets::Sets;
 use skopos::{graph, preload, sections};
 
 fn classes(specs: &[&str]) -> Classes {
@@ -135,6 +136,7 @@ fn preload_counts_a_class_once_per_sample_at_its_earliest_read() {
     let options = preload::Options {
         evidence: Evidence::Recorded,
         classes: plan_classes(),
+        sets: Sets::default(),
         early: 1,
         min_samples: 1,
         limit: None,
@@ -272,6 +274,7 @@ fn copies_merge_their_steps_bytes_and_next_step_pairs() {
     let options = preload::Options {
         evidence: Evidence::Recorded,
         classes: copies(),
+        sets: Sets::default(),
         early: 5,
         min_samples: 1,
         limit: None,

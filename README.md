@@ -46,6 +46,8 @@ snapshot is safe and adds no duplicate events. [§FS-ledger.1](requirements.md#1
   read's step and how often that came early, and the bytes its reads returned.
   These are candidates for a shared context prefix, not savings. Its sample is
   a whole session, where `graph` separates models and epochs.
+  `--set NAME=PATH` adds, for a group of files, the sessions that read at
+  least one, two or more of them. [§FS-analysis.6.1](requirements.md#61-sets-of-files)
 - A `sections` report: the reads whose line ranges overlap the lines each Grund
   declaration and section owns, as `grund cover FILE --lines 1-N --format json`
   prints them, `exact` only when `--revision` names the map's revision.

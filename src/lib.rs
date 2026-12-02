@@ -15,6 +15,7 @@ pub mod preload;
 pub mod report;
 pub mod sections;
 pub mod selection;
+pub mod sets;
 pub mod splits;
 pub mod store;
 pub mod validation;

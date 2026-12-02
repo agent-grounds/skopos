@@ -4,6 +4,7 @@
 use crate::classes::{Classes, Folded};
 use crate::event::*;
 use crate::selection::{Evidence, Scope};
+use crate::sets::{Set, Sets};
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,6 +12,7 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct Options {
     pub evidence: Evidence,
     pub classes: Classes,
+    pub sets: Sets,
     pub early: u64,
     pub min_samples: usize,
     pub limit: Option<usize>,
@@ -82,6 +84,8 @@ pub struct Preload {
     pub distinct_files: usize,
     pub limit: Option<usize>,
     pub files: Vec<Candidate>,
+    /// Each `--set`, in the order named; empty without one. §FS-analysis.6.1
+    pub sets: Vec<Set>,
 }
 
 #[derive(Default)]
@@ -171,6 +175,9 @@ pub fn report(events: &[Event], scope: &Scope, options: &Options) -> Result<Prel
         }
     }
     let total = samples.len();
+    let sets = options
+        .sets
+        .report(samples.values().map(|s| (s.task, &s.first)), total);
     let distinct_files = firsts.len();
     let mut files: Vec<_> = firsts
         .into_iter()
@@ -227,5 +234,6 @@ pub fn report(events: &[Event], scope: &Scope, options: &Options) -> Result<Prel
         distinct_files,
         limit: options.limit,
         files,
+        sets,
     })
 }

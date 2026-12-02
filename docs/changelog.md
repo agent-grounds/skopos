@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- `preload` takes `--set NAME=PATH`, repeatable, and reports in `sets`, for
+  each set and each k from 1 to its size, the samples that read at least k of
+  its members, their share and distinct tasks, and the step at which each
+  reached its k-th member. Members are spelled as reads are counted, after
+  `--class`.
 - `graph`, `related`, `preload` and `sections` take `--class PATTERN=NAME`,
   repeatable: a path whose leading components match PATTERN (`*` and `?`
   within one component) is counted as NAME followed by the rest, so the copies
