@@ -10,6 +10,7 @@ mod pi_tools;
 pub mod praktor;
 pub mod praktor_import;
 pub mod praktor_map;
+pub mod preload;
 pub mod report;
 pub mod selection;
 pub mod splits;

@@ -42,6 +42,9 @@ snapshot is safe and adds no duplicate events. [§FS-ledger.1](requirements.md#1
   or `all` into every read. `--agent ID` selects roles.
 - A `corpus` report: run reports summed per file and per agent across a
   repository's completed runs, for every agent or those `--agent` selects.
+- A `preload` report: per file, the share of sessions that read it, its first
+  read's step and how often that came early, and the bytes its reads returned.
+  These are candidates for a shared context prefix, not savings.
 - Separate agent/session/model/epoch samples, optional requested/delivered ranges
   and Grund section references, and explicit provenance and missing values.
 - An end-of-task feedback prompt and `split-candidates` report for agent-nominated
@@ -79,7 +82,7 @@ today's `HEAD`, which the output marks `checkout`. A stream of any version but 1
 is refused before the ledger is opened. Unreadable, cut, unattributed and open
 sessions are reported, and only a whole one praktor does not hold open is
 sealed. `--agent ID` names each session's role, such as the Rhei state that
-started it, and `graph`, `related` and `corpus` then select it with `--agent`.
+started it, and `graph`, `related`, `corpus` and `preload` select it with `--agent`.
 Searches are counted, not stored, and harness-attached files are a separate
 evidence that only `--evidence all` counts. [§FS-praktor](requirements.md#fs-praktor-import-a-praktor-event-stream) [§FS-analysis.5](requirements.md#5-agent-selection)
 
@@ -128,7 +131,9 @@ read nothing else then becomes a sample, which can raise every lift. The
 `--any-revision` serves transcripts captured without a revision, and its output
 sets `revision_selection` to `mixed`: one path may name different content in
 different runs. A `corpus` summary sums run reports and so compares workloads,
-not tasks. [§FS-analysis.2.1](requirements.md#21-evidence-selection) [§FS-analysis.3](requirements.md#3-revision-selection) [§FS-analysis.4](requirements.md#4-corpus-summaries)
+not tasks. A `preload` share says how widely a file was read, not that a
+preloaded copy would be used or would cost less: that depends on prices, prefix
+placement and churn, which a ledger does not hold. [§FS-analysis.2.1](requirements.md#21-evidence-selection) [§FS-analysis.3](requirements.md#3-revision-selection) [§FS-analysis.4](requirements.md#4-corpus-summaries) [§FS-analysis.6](requirements.md#6-preload-candidates)
 
 The prototype loads the ledger into memory and computes pairwise associations;
 it is intended for small evaluation corpora. It has no daemon, live capture,

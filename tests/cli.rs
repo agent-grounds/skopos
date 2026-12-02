@@ -168,4 +168,26 @@ fn revision_and_evidence_selections_are_explicit_on_the_cli() {
     );
     assert_eq!(corpus["files"][0]["totals"]["reads"], 2);
     assert_eq!(corpus["agents"][0]["totals"]["recorded_exposures"], 2);
+    let preload = [
+        "preload",
+        "--repository",
+        "demo",
+        "--any-revision",
+        "--evidence",
+        "returned",
+    ];
+    let preload = success(invoke(&db, &preload));
+    assert_eq!(preload["schema"], "skopos.preload.v1");
+    assert_eq!(
+        (
+            preload["samples"].clone(),
+            preload["files"][1]["path"].clone()
+        ),
+        (json!(2), json!("b"))
+    );
+    assert!(
+        !invoke(&db, &["preload", "--repository", "demo"])
+            .status
+            .success()
+    );
 }
