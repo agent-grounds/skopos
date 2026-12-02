@@ -40,6 +40,8 @@ snapshot is safe and adds no duplicate events. [§FS-ledger.1](requirements.md#1
   `--revision` or pools runs with `--any-revision`, and counts recorded reads
   unless `--evidence returned` opts into inferred tool returns and submissions,
   or `all` into every read. `--agent ID` selects roles.
+  `--min-tasks` and `--min-lift` filter pairs, and `graph --communities`
+  groups the kept pairs' files into communities read together. [§FS-analysis.2.2](requirements.md#22-communities)
 - A `corpus` report: run reports summed per file and per agent across a
   repository's completed runs, for every agent or those `--agent` selects.
 - A `preload` report: per file, the share of sessions that read it, its first

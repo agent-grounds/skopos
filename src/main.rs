@@ -18,11 +18,18 @@ use std::{
     path::Path,
 };
 
-fn associations(events: &[skopos::event::Event], selection: Selection) -> Result<graph::Graph> {
+fn associations(
+    events: &[skopos::event::Event],
+    selection: Selection,
+    communities: bool,
+) -> Result<graph::Graph> {
     let options = graph::Options {
         evidence: selection.evidence.into(),
         classes: selection.classes.classes(),
         min_support: selection.min_support,
+        min_tasks: selection.min_tasks,
+        min_lift: selection.min_lift,
+        communities,
     };
     graph::build(events, &selection.scope.scope(), &options)
 }
@@ -143,11 +150,14 @@ fn execute(cli: Cli) -> Result<Value> {
             validation::relative_path(&path)?;
             // Either spelling of a copy selects its class. §FS-analysis.8
             let path = selection.classes.classes().counter().fold(&path);
-            let mut result = associations(&events, selection)?;
+            let mut result = associations(&events, selection, false)?;
             result.edges.retain(|edge| edge.source == path);
             serde_json::to_value(result)?
         }
-        Command::Graph(selection) => serde_json::to_value(associations(&events, selection)?)?,
+        Command::Graph {
+            selection,
+            communities,
+        } => serde_json::to_value(associations(&events, selection, communities)?)?,
         Command::Corpus { scope, limit } => {
             serde_json::to_value(corpus::summarize(&events, &scope.scope(), limit)?)?
         }

@@ -2,6 +2,7 @@
 
 pub mod checkout;
 pub mod classes;
+pub mod communities;
 pub mod corpus;
 pub mod event;
 pub mod feedback;

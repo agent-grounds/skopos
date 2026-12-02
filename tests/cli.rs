@@ -169,6 +169,28 @@ fn revision_and_evidence_selections_are_explicit_on_the_cli() {
         "all",
     ];
     let all = success(invoke(&db, &related));
+    assert!(all["communities"].is_null());
+    let grouped = [
+        &graph[..],
+        &["--any-revision", "--evidence", "all", "--communities"],
+    ]
+    .concat();
+    let grouped = success(invoke(&db, &grouped));
+    assert_eq!(
+        grouped["communities"]["groups"][0]["members"],
+        json!(["a", "b"])
+    );
+    let filtered = [
+        &graph[..],
+        &["--any-revision", "--evidence", "all", "--min-tasks", "3"],
+    ]
+    .concat();
+    assert!(
+        success(invoke(&db, &filtered))["edges"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
     assert!(all["evidence"].as_str().unwrap().contains("inferred"));
     assert_eq!(all["edges"][0]["target"], "b");
     assert_eq!(all["edges"][0]["support"], 2);

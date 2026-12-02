@@ -11,6 +11,9 @@ fn associations(evidence: Evidence, min_support: usize) -> graph::Options {
         evidence,
         classes: Classes::default(),
         min_support,
+        min_tasks: 1,
+        min_lift: 0.0,
+        communities: false,
     }
 }
 

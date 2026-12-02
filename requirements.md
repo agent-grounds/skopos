@@ -269,7 +269,9 @@ association implies dependency or necessity.
 
 For each ordered file pair, report sample support, source/target sample counts,
 conditional probability, Jaccard, and lift. Require configurable minimum sample
-support (default 2). Lift is support * samples / (source count * target count);
+support (default 2); `--min-tasks N` (default 1) and `--min-lift X` (default 0)
+also leave out pairs read in fewer distinct tasks or with a lower lift.
+`--min-tasks` must be positive and `--min-lift` a finite number, not negative. Lift is support * samples / (source count * target count);
 it does not establish statistical significance. Next-step support counts samples
 where target occurs in the immediately following counted-read step after source.
 Same-step reads never have a direction. Next-step probability divides that support
@@ -297,6 +299,28 @@ else into a sample, and so grow the sample count every lift is multiplied by.
 The `evidence`
 field states what was counted; the default keeps its wording, and the others
 say what they included. No choice changes run reports.
+
+### 2.2 Communities
+
+`graph --communities` groups the files of the kept pairs into communities of
+files read together, so a caller can judge a group rather than each pair
+([§FS-analysis.6.1](requirements.md#61-sets-of-files)). Each kept pair is one undirected link whose weight is its
+support, the same in both directions; a file with no kept pair is in no
+community. The grouping is Louvain modularity at resolution 1, made
+deterministic. Every file starts in a community of its own, named by its path.
+Each file in turn, in path order, moves to the neighboring community whose
+modularity gain is highest, but only for a gain more than 10⁻¹² above staying,
+the community whose name sorts first winning ties; passes repeat until none
+moves. Each community then becomes one node under its name, with its inner
+links as a link to itself, and levels repeat until a level moves nothing.
+
+The output's `communities` gives the files with a kept pair, the grouping's
+modularity, and each group of two or more files: its members sorted by path,
+its kept pairs and their summed support. Groups sort by members, descending,
+then summed support, descending, then members. It is null without
+`--communities`, and `related` never reports it. Modularity is a heuristic: a
+group is a set of files that these samples read together, not a dependency or
+a module, and another order of visit could group them differently.
 
 ## 3. Revision selection
 
