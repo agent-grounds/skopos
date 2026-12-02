@@ -18,12 +18,12 @@ use std::{
 };
 
 fn associations(events: &[skopos::event::Event], selection: Selection) -> Result<graph::Graph> {
-    graph::build(
-        events,
-        &selection.scope.scope(),
-        selection.evidence.into(),
-        selection.min_support,
-    )
+    let options = graph::Options {
+        evidence: selection.evidence.into(),
+        classes: selection.classes.classes()?,
+        min_support: selection.min_support,
+    };
+    graph::build(events, &selection.scope.scope(), &options)
 }
 
 fn input(file: &str) -> Result<Box<dyn BufRead>> {
@@ -146,12 +146,14 @@ fn execute(cli: Cli) -> Result<Value> {
         Command::Preload {
             scope,
             evidence,
+            classes,
             early,
             min_samples,
             limit,
         } => {
             let options = preload::Options {
                 evidence: evidence.into(),
+                classes: classes.classes()?,
                 early,
                 min_samples,
                 limit,
@@ -163,11 +165,13 @@ fn execute(cli: Cli) -> Result<Value> {
             map,
             map_revision,
             evidence,
+            classes,
             min_samples,
             limit,
         } => {
             let options = sections::Options {
                 evidence: evidence.into(),
+                classes: classes.classes()?,
                 map_revision,
                 min_samples,
                 limit,

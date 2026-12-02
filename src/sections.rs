@@ -1,6 +1,7 @@
 //! Reads joined to the lines Grund says each declaration and section owns, at one
 //! revision. §FS-analysis.7
 
+use crate::classes::{Classes, Folded};
 use crate::event::*;
 use crate::preload::{Spread, lineage};
 use crate::selection::{Evidence, Revisions, Scope};
@@ -172,6 +173,7 @@ pub fn parse_map(input: impl BufRead) -> Result<Map> {
 
 pub struct Options {
     pub evidence: Evidence,
+    pub classes: Classes,
     pub map_revision: String,
     pub min_samples: usize,
     pub limit: Option<usize>,
@@ -201,6 +203,8 @@ pub struct Sections {
     /// Null when every agent counted. §FS-analysis.5
     pub selected_agents: Option<BTreeSet<String>>,
     pub evidence: &'static str,
+    /// What each `--class` folded; the map is spelled as they count. §FS-analysis.8
+    pub path_classes: Vec<Folded>,
     pub sample_unit: &'static str,
     pub interpretation: &'static str,
     pub map_revision: String,
@@ -252,6 +256,7 @@ pub fn join(events: &[Event], map: &Map, scope: &Scope, options: &Options) -> Re
     let mut samples = BTreeSet::new();
     let mut revisions = BTreeSet::new();
     let (mut mapped, mut unmapped) = (0u64, 0u64);
+    let mut classes = options.classes.counter();
     for event in events {
         if !scope.admits(event) || !completed.contains(event.run_id.as_str()) {
             continue;
@@ -268,14 +273,15 @@ pub fn join(events: &[Event], map: &Map, scope: &Scope, options: &Options) -> Re
         if !options.evidence.admits(read) {
             continue;
         }
-        if !map.files.contains(&read.path) {
+        let path = classes.fold(&read.path);
+        if !map.files.contains(&path) {
             unmapped += 1;
             continue;
         }
         mapped += 1;
         let range = covered(read);
         let overlapped: BTreeSet<usize> = by_path
-            .get(read.path.as_str())
+            .get(path.as_str())
             .into_iter()
             .flatten()
             .filter(|(_, extent)| {
@@ -332,6 +338,7 @@ pub fn join(events: &[Event], map: &Map, scope: &Scope, options: &Options) -> Re
         revisions,
         selected_agents: scope.agents.selected(),
         evidence: options.evidence.describe(),
+        path_classes: classes.report(),
         sample_unit: "run/agent/session",
         interpretation: "Reads whose line ranges overlap each Grund coordinate; coordinates \
             nest, so counts do not add up across them. A returned range is not proof the \

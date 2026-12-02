@@ -1,6 +1,7 @@
 //! Offline observations and analyses of context acquisition. §FS-ledger §FS-analysis §FS-praktor
 
 pub mod checkout;
+pub mod classes;
 pub mod corpus;
 pub mod event;
 pub mod feedback;

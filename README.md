@@ -49,6 +49,10 @@ snapshot is safe and adds no duplicate events. [§FS-ledger.1](requirements.md#1
 - A `sections` report: the reads whose line ranges overlap the lines each Grund
   declaration and section owns, as `grund cover FILE --lines 1-N --format json`
   prints them, `exact` only when `--revision` names the map's revision.
+- Path classes: `--class PATTERN=NAME` on `graph`, `related`, `preload` and
+  `sections` counts the copies of one file in many places, such as a plan file
+  under each ticket's directory, as one path. A class's share says how often
+  that role was read, not that one text was. [§FS-analysis.8](requirements.md#8-path-classes)
 - Separate agent/session/model/epoch samples for associations, optional
   requested/delivered ranges and Grund section references, and explicit
   provenance and missing values.

@@ -1,7 +1,8 @@
 //! The command line: its commands, and the selections views across runs share.
-//! §FS-ledger.2 §FS-analysis.2.1 §FS-analysis.3 §FS-analysis.5
+//! §FS-ledger.2 §FS-analysis.2.1 §FS-analysis.3 §FS-analysis.5 §FS-analysis.8
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use skopos::classes::Classes;
 use skopos::selection::{Agents, Evidence, Revisions, Scope};
 use std::path::PathBuf;
 
@@ -88,6 +89,8 @@ pub(crate) enum Command {
         /// Which reads count, as for graph.
         #[arg(long, value_enum, default_value_t = EvidenceArg::Recorded)]
         evidence: EvidenceArg,
+        #[command(flatten)]
+        classes: ClassArgs,
         /// A first read at or before this logical step is early.
         #[arg(long, default_value_t = 5)]
         early: u64,
@@ -112,6 +115,8 @@ pub(crate) enum Command {
         /// Which reads count, as for graph.
         #[arg(long, value_enum, default_value_t = EvidenceArg::Recorded)]
         evidence: EvidenceArg,
+        #[command(flatten)]
+        classes: ClassArgs,
         /// Leave out coordinates fewer samples read; 0 keeps every coordinate.
         #[arg(long, default_value_t = 1)]
         min_samples: usize,
@@ -142,8 +147,25 @@ pub(crate) struct Selection {
     /// access included.
     #[arg(long, value_enum, default_value_t = EvidenceArg::Recorded)]
     pub(crate) evidence: EvidenceArg,
+    #[command(flatten)]
+    pub(crate) classes: ClassArgs,
     #[arg(long, default_value_t = 2)]
     pub(crate) min_support: usize,
+}
+
+/// Paths counted as one, such as a plan's files under each ticket's directory. §FS-analysis.8
+#[derive(Args)]
+pub(crate) struct ClassArgs {
+    /// Count every path whose leading components match PATTERN (`*` and `?` within one
+    /// component) as NAME plus the rest; repeatable, the first match wins.
+    #[arg(long = "class", value_name = "PATTERN=NAME")]
+    classes: Vec<String>,
+}
+
+impl ClassArgs {
+    pub(crate) fn classes(&self) -> anyhow::Result<Classes> {
+        Classes::parse(&self.classes)
+    }
 }
 
 /// One repository, exactly one revision selection, and any agents. §FS-analysis.3 §FS-analysis.5

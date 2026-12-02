@@ -1,5 +1,6 @@
 //! Empirical associations over separate context samples. §FS-analysis.2
 
+use crate::classes::{Classes, Folded};
 use crate::event::*;
 use crate::selection::{Evidence, Scope};
 use anyhow::{Result, ensure};
@@ -33,6 +34,8 @@ pub struct Graph {
     pub selected_agents: Option<BTreeSet<String>>,
     pub sample_unit: &'static str,
     pub evidence: &'static str,
+    /// What each `--class` folded; empty when none was given. §FS-analysis.8
+    pub path_classes: Vec<Folded>,
     pub samples: usize,
     pub distinct_tasks: usize,
     pub min_support: usize,
@@ -53,13 +56,21 @@ struct Pair {
     next: usize,
 }
 
-pub fn build(
-    events: &[Event],
-    scope: &Scope,
-    evidence: Evidence,
-    min_support: usize,
-) -> Result<Graph> {
+/// Which reads count, how they are spelled, and which pairs are kept.
+pub struct Options {
+    pub evidence: Evidence,
+    pub classes: Classes,
+    pub min_support: usize,
+}
+
+pub fn build(events: &[Event], scope: &Scope, options: &Options) -> Result<Graph> {
+    let Options {
+        evidence,
+        min_support,
+        ..
+    } = *options;
     ensure!(min_support > 0, "minimum support must be positive");
+    let mut classes = options.classes.counter();
     let completed: BTreeSet<_> = events
         .iter()
         .filter_map(|e| matches!(e.data, EventData::RunEnd { .. }).then_some(e.run_id.as_str()))
@@ -77,14 +88,12 @@ pub fn build(
             continue;
         }
         counted_revisions.insert(event.revision.clone());
+        // A class's copies are one file in a sample. §FS-analysis.8
+        let path = classes.fold(&read.path);
         let sample = samples.entry(event.episode()).or_default();
         sample.task = event.task_id.clone();
-        sample.files.insert(read.path.clone());
-        sample
-            .stages
-            .entry(event.step)
-            .or_default()
-            .insert(read.path.clone());
+        sample.files.insert(path.clone());
+        sample.stages.entry(event.step).or_default().insert(path);
     }
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut pairs: BTreeMap<(String, String), Pair> = BTreeMap::new();
@@ -157,6 +166,7 @@ pub fn build(
         selected_agents: scope.agents.selected(),
         sample_unit: "run/agent/session/model/epoch",
         evidence: evidence.describe(),
+        path_classes: classes.report(),
         samples: samples.len(),
         distinct_tasks: tasks.len(),
         min_support,
