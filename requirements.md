@@ -173,9 +173,12 @@ The run is the session ID. The task is `--task`, else the rhei header's
 `task`, else the root session, the ID before its first `/`, so a subagent
 shares its parent's task. The agent is `--agent`, else the harness: a caller
 that knows the role a session played, such as the Rhei state that started it,
-names it, and views across runs then select that role ([§FS-analysis.5](requirements.md#5-agent-selection)). A session whose directory
-is unknown, outside a git worktree, or without a repository imports nothing,
-and neither does one with no instant at all ([§FS-praktor.3](requirements.md#3-observations)); each is reported.
+names it, and views across runs then select that role ([§FS-analysis.5](requirements.md#5-agent-selection)). A run keeps one
+agent, as it keeps one revision: importing a stored session again under another
+`--agent`, or without the one it was stored under, is a conflict, refused as a
+whole. A session whose directory is unknown, outside a git worktree, or without
+a repository imports nothing, and neither does one with no instant at all
+([§FS-praktor.3](requirements.md#3-observations)); each is reported.
 
 ## 3. Observations
 
@@ -225,7 +228,7 @@ rejected.
 
 The output, `skopos.import-praktor.v1`, gives inserted, duplicate and repeated
 counts; whether the stream ended, praktor's exit code and whether it was cut;
-each imported session's run, task, repository, worktree, revision and its source,
+each imported session's run, task, agent, repository, worktree, revision and its source,
 whether it was whole and sealed, and its observation counts; and the unreadable
 and unattributed sessions with their paths and reasons.
 
@@ -310,7 +313,9 @@ Report the run count, distinct tasks, corpus totals, and summed import coverage.
 Each file reports the runs and distinct tasks that read it and its summed
 totals: reads, recorded exposures, known and missing byte counts, token
 estimates, truncation, and identical reread candidates. A candidate never spans
-runs, so a file's totals equal the sum of its run-report totals. Each
+runs, so a file's totals equal the sum of its run-report totals; under an agent
+selection ([§FS-analysis.5](requirements.md#5-agent-selection)), the selected agents' share of them, since a candidate never
+spans agent contexts either. Each
 `agent_id` reports the runs in which it recorded any event and the totals of its
 reads. Like a run report, a summary counts reads of every provenance;
 `recorded_exposures` separates the recorded ones.
@@ -327,8 +332,9 @@ count only the events of the agents named; without it, every agent's. An agent
 here is a role, so one selection compares the samples of one role across runs.
 A run's completion stays its own: a run sealed under one agent still counts the
 selected agent's events in it, and a partial run of an unselected agent is not
-counted as excluded. The output's `selected_agents` lists the IDs named, null
-when every agent counted. A selection that matches no event returns zero
+counted as excluded. Import coverage sums the summaries the selected agents
+recorded. The output's `selected_agents` lists the IDs named, null when every
+agent counted. A selection that matches no event returns zero
 samples or runs, without inventing observations. [§FS-events.3](requirements.md#3-completion-and-coverage)
 
 # FS-feedback: agent-reported unused spans

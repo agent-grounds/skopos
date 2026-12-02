@@ -42,6 +42,7 @@ fn the_header_commit_wins_and_options_name_repository_and_task() {
 fn the_agent_option_names_every_session_for_views_to_select() {
     let site = Site::new();
     let output = site.import(&site.stream(READ), &["--complete", "--agent", "implement"]);
+    assert_eq!(output["sessions"][0]["agent_id"], "implement");
     let run = output["sessions"][0]["run_id"]
         .as_str()
         .unwrap()
@@ -61,6 +62,29 @@ fn the_agent_option_names_every_session_for_views_to_select() {
     );
     assert_eq!(view("corpus", "review")["runs"], 0);
     assert_eq!(view("graph", "review")["samples"], 0);
+    let related = ["related", "notes/plan.md", "--repository", "demo/work"];
+    let related = site.skopos(
+        &[&related[..], &["--any-revision", "--agent", "review"]].concat(),
+        None,
+    );
+    assert_eq!(
+        related.out["selected_agents"],
+        json!(["review"]),
+        "{}",
+        related.err
+    );
+    // A run keeps one agent: another name for a stored session is a conflict.
+    for other in [&["--agent", "review"][..], &[]] {
+        let again = site.skopos(
+            &[&["import-praktor", "-"][..], other].concat(),
+            Some(&site.stream(READ)),
+        );
+        assert!(
+            !again.ok && again.err.contains("conflicting event ID"),
+            "{}",
+            again.err
+        );
+    }
 }
 
 #[test]
