@@ -393,21 +393,25 @@ ascending, then path; an optional positive `--limit N` keeps the first N.
 
 ### 6.1 Sets of files
 
-`--set NAME=PATH`, repeatable, puts PATH in the set NAME. A set answers what
-its files alone do not: how many samples read any of a group, such as files
-read together ([§FS-analysis.2](requirements.md#2-associations)), and how many read two or more of it, the samples a
-prefix holding the whole group would serve more than once. A member is spelled
-as reads are counted, after path classes ([§FS-analysis.8](requirements.md#8-path-classes)), and is a
-repository-relative path; one path may sit in several sets. An argument without
-`=`, an empty name, or a path named twice in one set is refused.
+`--set NAME=PATH`, repeatable and split at the first `=`, puts PATH in the set
+NAME. A set answers what its files alone do not: how many samples read any of a
+group, such as files read together ([§FS-analysis.2](requirements.md#2-associations)), and how many read two or more of
+it, the samples a prefix holding the whole group would serve more than once. A
+member is a literal repository-relative path, spelled by the path classes
+([§FS-analysis.8](requirements.md#8-path-classes)) like a read, so a copy's path and its counted path name the same
+member; one path may sit in several sets. An argument without `=`, an empty
+name, a member that is not a relative path or holds `*` or `?`, and two members
+of one set that count as one path are refused before the ledger is opened.
 
 The output's `sets` lists the sets in the order their names first appear, each
-with its name, its members sorted, and for each k from 1 to the number of
-members: the samples with a counted read of at least k members, their share of
-all samples, their distinct tasks, and the minimum, median and maximum of the
-step at which each of them first read its k-th member, null when none did.
-`--min-samples` and `--limit` select files, not sets, and `sets` is empty
-without `--set`.
+with its name, its members as counted, sorted, each with the samples that read
+it, and for each k from 1 to the number of members: the samples with a counted
+read of at least k members, their share of all samples, their distinct tasks,
+and the minimum, median and maximum of the step at which each of them first read
+the k-th distinct member it read, members ordered by first step; null when none
+did. An evidence selection that leaves reads out ([§FS-analysis.2.1](requirements.md#21-evidence-selection)) leaves them out
+of a set too, so its counts are lower bounds as a file's are. `--min-samples` and `--limit` select files, not
+sets, and `sets` is empty without `--set`.
 
 ## 7. Section joins
 

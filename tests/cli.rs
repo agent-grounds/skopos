@@ -225,7 +225,18 @@ fn revision_and_evidence_selections_are_explicit_on_the_cli() {
         &db,
         &[&preload_args[..], &["--set", "s=a", "--set", "s=b"]].concat(),
     ));
-    assert_eq!(set["sets"][0]["read"][1]["at_least"], 2);
+    assert_eq!(set["sets"][0]["members"][1]["path"], "b");
+    assert_eq!(set["sets"][0]["read"][1]["samples"], 2);
+    let absent = dir.path().join("absent.sqlite3");
+    for bad in [&["--set", "s"][..], &["--set", "s=a", "--set", "s=a"]] {
+        let refused = invoke(&absent, &[&preload_args[..], bad].concat());
+        let stderr = String::from_utf8_lossy(&refused.stderr);
+        assert!(!refused.status.success() && refused.stdout.is_empty());
+        assert!(
+            stderr.contains("set") && !stderr.contains("ledger"),
+            "{stderr}"
+        );
+    }
     let refused = invoke(&db, &[&preload_args[..], &["--class", "b/**=a"]].concat());
     assert!(!refused.status.success() && refused.stdout.is_empty());
     let absent = dir.path().join("absent.sqlite3");
