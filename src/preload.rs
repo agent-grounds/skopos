@@ -23,7 +23,7 @@ pub struct Spread {
 }
 
 impl Spread {
-    fn of(mut steps: Vec<u64>) -> Option<Self> {
+    pub(crate) fn of(mut steps: Vec<u64>) -> Option<Self> {
         steps.sort_unstable();
         let (first, last) = (*steps.first()?, *steps.last()?);
         let middle = steps.len() / 2;
