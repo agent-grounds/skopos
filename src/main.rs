@@ -109,8 +109,9 @@ enum Command {
 struct Selection {
     #[command(flatten)]
     scope: ScopeArgs,
-    /// Which reads count: recorded tool returns, every tool return including inferred
-    /// ones, or all reads including harness attachments.
+    /// Which reads count: recorded tool returns or model submissions; `returned` adds
+    /// inferred ones; `all` counts every read, harness attachments and filesystem-only
+    /// access included.
     #[arg(long, value_enum, default_value_t = EvidenceArg::Recorded)]
     evidence: EvidenceArg,
     #[arg(long, default_value_t = 2)]

@@ -38,8 +38,8 @@ snapshot is safe and adds no duplicate events. [§FS-ledger.1](requirements.md#1
 - `related` and `graph` reports: support, distinct-task support, conditional
   probability, Jaccard, lift, and next-step probability. Each names one
   `--revision` or pools runs with `--any-revision`, and counts recorded reads
-  unless `--evidence returned` opts into inferred tool returns, or `all` also into
-  harness attachments. `--agent ID` selects roles.
+  unless `--evidence returned` opts into inferred tool returns and submissions,
+  or `all` into every read. `--agent ID` selects roles.
 - A `corpus` report: run reports summed per file and per agent across a
   repository's completed runs, for every agent or those `--agent` selects.
 - Separate agent/session/model/epoch samples, optional requested/delivered ranges
@@ -81,7 +81,7 @@ sessions are reported, and only a whole one praktor does not hold open is
 sealed. `--agent ID` names each session's role, such as the Rhei state that
 started it, and `graph`, `related` and `corpus` then select it with `--agent`.
 Searches are counted, not stored, and harness-attached files are a separate
-evidence that `--evidence recorded` leaves out. [§FS-praktor](requirements.md#fs-praktor-import-a-praktor-event-stream) [§FS-analysis.5](requirements.md#5-agent-selection)
+evidence that only `--evidence all` counts. [§FS-praktor](requirements.md#fs-praktor-import-a-praktor-event-stream) [§FS-analysis.5](requirements.md#5-agent-selection)
 
 For other runtimes, produce normalized [event JSONL](docs/events.md) and use
 `skopos import FILE` or `skopos import -`. Existing Rhei IDs can be preserved for
@@ -121,9 +121,10 @@ distinct task support and validate on held-out tasks. [§FS-analysis](requiremen
 
 Both widening options are opt-in and say so in their output. `--evidence
 returned` counts reads inferred from shell commands, which may name a file whose
-text the agent never received; `all` adds the instruction files a harness
-attaches to nearly every context, which make every lift larger. The `evidence`
-field records the choice.
+text the agent never received. `all` also adds filesystem-only reads and the
+instruction files a harness attaches to nearly every context; a context that
+read nothing else then becomes a sample, which can raise every lift. The
+`evidence` field records the choice.
 `--any-revision` serves transcripts captured without a revision, and its output
 sets `revision_selection` to `mixed`: one path may name different content in
 different runs. A `corpus` summary sums run reports and so compares workloads,
