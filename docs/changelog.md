@@ -2,12 +2,12 @@
 
 ## Unreleased
 
-- New `sections` command (`skopos.sections.v1`): joins read line ranges to a
-  Grund section map, the NDJSON of `grund list --size=lines --format json` at
-  `--map-revision`. Per declaration and section, the samples and reads whose
-  delivered or requested range overlaps it, unranged reads counted as the
-  whole file. `alignment` is `exact` only when the runs are at the map's
-  revision.
+- New `sections` command (`skopos.sections.v1`): joins read line ranges to the
+  lines each Grund declaration and section owns at `--map-revision`, from the
+  NDJSON of `grund cover FILE --lines 1-N --format json` per file. Per
+  coordinate, the samples and reads whose delivered or requested range
+  overlaps it, unranged reads counted as the whole file. `alignment` is
+  `exact` only when `--revision` names the map's revision.
 - New `preload` command (`skopos.preload.v1`): for each file, the samples that
   read it and their share of every selected session, the first read's step
   (minimum, median, maximum), how many first reads came by `--early N`, and the

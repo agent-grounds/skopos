@@ -46,9 +46,9 @@ snapshot is safe and adds no duplicate events. [§FS-ledger.1](requirements.md#1
   read's step and how often that came early, and the bytes its reads returned.
   These are candidates for a shared context prefix, not savings. Its sample is
   a whole session, where `graph` separates models and epochs.
-- A `sections` report: the reads whose line ranges overlap each declaration and
-  section of a Grund map (`grund list --size=lines --format json`), `exact`
-  only when the runs are at the map's revision.
+- A `sections` report: the reads whose line ranges overlap the lines each Grund
+  declaration and section owns, as `grund cover FILE --lines 1-N --format json`
+  prints them, `exact` only when `--revision` names the map's revision.
 - Separate agent/session/model/epoch samples for associations, optional
   requested/delivered ranges and Grund section references, and explicit
   provenance and missing values.
@@ -141,6 +141,16 @@ not tasks. A `preload` share says how widely a file was read, not that a
 preloaded copy would be used or would cost less: that depends on prices, prefix
 placement and churn, which a ledger does not hold. A `sections` join uses the
 map's line numbers, so runs at another or an unknown revision are `approximate`. [§FS-analysis.2.1](requirements.md#21-evidence-selection) [§FS-analysis.3](requirements.md#3-revision-selection) [§FS-analysis.4](requirements.md#4-corpus-summaries) [§FS-analysis.6](requirements.md#6-preload-candidates) [§FS-analysis.7](requirements.md#7-section-joins)
+
+Take the map at the revision the runs read, from the repository root, over
+every file that holds a declaration:
+
+```bash
+grund list --format json | jq -r .path | sort -u | while read -r f; do
+  grund cover "$f" --lines "1-$(awk 'END { print NR }' "$f")" --format json
+done > map.ndjson
+skopos sections --repository REPO --revision REV --map map.ndjson --map-revision REV
+```
 
 The prototype loads the ledger into memory and computes pairwise associations;
 it is intended for small evaluation corpora. It has no daemon, live capture,

@@ -393,38 +393,45 @@ ascending, then path; an optional positive `--limit N` keeps the first N.
 ## 7. Section joins
 
 `sections --repository REPO --map FILE --map-revision REV`, with the scope and
-evidence selection of `preload`, joins the reads of its samples to a Grund
-section map: the NDJSON `grund list --size=lines --format json` prints at
-revision REV, one record per declaration or section, with its `id`, `section`
-(null for the declaration itself), `path`, first `line` and `full_lines`. A
-record covers lines `line` through `line + full_lines - 1` of its path. Other
-fields are ignored except `full_bytes`, which is passed through. A record
-missing a field, with a zero line or line count, or repeating another's ID and
-section, refuses the map as a whole. [§RM-validation.2](docs/roadmap.md#2-ground-and-accounting-joins)
+evidence selection of `preload`, joins the reads of its samples to the lines
+Grund says each declaration and section owns at revision REV. The map is NDJSON:
+for each file, the record `grund cover FILE --lines 1-N --format json` prints, N
+the file's line count, with paths spelled from a configuration root at the
+repository root, by grund's default `--path-base project`. A record names its
+path and line range, and for each declaration owning lines in it, the
+declaration's first and last line and the runs of lines its lead and each of its
+sections own themselves. A declaration covers its lines; a section covers its
+own runs and those of every section nested under it, whose path continues its
+own after a dot. A declaration owning lines in several files, as one with a stub
+does, covers them all. A record that does not parse, a path that is not
+repository-relative, a file that repeats, a range that is empty or lies outside
+its record or declaration, or a map with no record refuses the map as a whole. [§RM-validation.2](docs/roadmap.md#2-ground-and-accounting-joins)
 
 A read covers its delivered range when it has one, else its requested range,
-whose open end runs to the end of the file; a read with neither covers the whole
-file and is `unranged`. A read overlaps a coordinate when it names the
-coordinate's path and their ranges intersect. Samples are those of `preload`
+whose open end runs to the end of the file, so a truncated read may count lines
+it did not return; a read with neither covers the whole file and is `unranged`.
+A read overlaps a coordinate when one of the coordinate's ranges in the read's
+file intersects the read's. Samples are those of `preload`
 ([§FS-analysis.6](requirements.md#6-preload-candidates)). For each coordinate,
-report the samples with an overlapping counted read and their share of all
-samples, the overlapping reads and how many of them were unranged, and the first
-overlapping step's minimum, median and maximum, in the steps of `preload`.
-Coordinates nest, so a section's reads are also its declaration's, and counts do
-not add up across them. For the report, give the samples, the counted reads
-whose path the map names and those whose path it does not, the map revision, and
-`alignment`.
+report its ranges, the samples with an overlapping counted read and their share
+of all samples, the overlapping reads and how many of them were unranged, and
+the first overlapping step's minimum, median and maximum, in the steps of
+`preload`. Coordinates nest, so a section's reads are also its declaration's,
+and counts do not add up across them. For the report, give the samples, the
+counted reads of files the map names and of files it does not, the files and
+coordinates in the map, the map revision, and `alignment`.
 
 The map's line numbers hold for the revision it was taken at. `alignment` is
-`exact` only when the revision selection names that revision; otherwise it is
-`approximate`, since a run at another or an unknown revision may have read
-lines the map has since moved. Skopos never resolves a coordinate against a
-live checkout, and a Grund reference recorded at capture is evidence of its
-own, not consulted here.
+`exact` only when `--revision` names that revision; otherwise it is
+`approximate`, since a run at another or an unknown revision may have read lines
+the map has since moved. Skopos never resolves a coordinate against a live
+checkout, and a Grund reference recorded at capture is evidence of its own, not
+consulted here.
 
-`--min-samples N` (default 1) leaves out coordinates fewer samples read; 0
-lists every coordinate the map names, read or not. Sort by samples descending,
-then path, line, ID and section; a positive `--limit N` keeps the first N.
+`--min-samples N` (default 1) leaves out coordinates fewer samples read; 0 lists
+every coordinate the map names, read or not. Sort by samples descending, then
+first range (path, then first line), ID and section; a positive `--limit N`
+keeps the first N.
 
 # FS-feedback: agent-reported unused spans
 
