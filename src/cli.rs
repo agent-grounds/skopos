@@ -91,6 +91,10 @@ pub(crate) enum Command {
         evidence: EvidenceArg,
         #[command(flatten)]
         classes: ClassArgs,
+        /// Put PATH, spelled as counted, in the set NAME; repeatable. Reports the samples
+        /// that read at least k members, for every k.
+        #[arg(long = "set", value_name = "NAME=PATH")]
+        sets: Vec<String>,
         /// A first read at or before this logical step is early.
         #[arg(long, default_value_t = 5)]
         early: u64,

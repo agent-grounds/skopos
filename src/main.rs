@@ -149,6 +149,7 @@ fn execute(cli: Cli) -> Result<Value> {
             scope,
             evidence,
             classes,
+            sets,
             early,
             min_samples,
             limit,
@@ -156,6 +157,7 @@ fn execute(cli: Cli) -> Result<Value> {
             let options = preload::Options {
                 evidence: evidence.into(),
                 classes: classes.classes(),
+                sets: skopos::sets::Sets::parse(&sets)?,
                 early,
                 min_samples,
                 limit,

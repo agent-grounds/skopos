@@ -6,6 +6,7 @@ use skopos::classes::Classes;
 use skopos::event::*;
 use skopos::preload::{self, Options, Spread};
 use skopos::selection::{Agents, Evidence, Revisions, Scope};
+use skopos::sets::Sets;
 
 fn at(mut event: Event, step: u64) -> Event {
     event.step = step;
@@ -50,6 +51,7 @@ fn options(evidence: Evidence) -> Options {
     Options {
         evidence,
         classes: Classes::default(),
+        sets: Sets::default(),
         early: 5,
         min_samples: 2,
         limit: None,

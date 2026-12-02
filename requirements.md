@@ -391,6 +391,24 @@ the minimum and the limit. Sort by samples descending, median first step
 ascending, then path; an optional positive `--limit N` keeps the first N.
 `--early`, `--min-samples` and `--limit` must be positive.
 
+### 6.1 Sets of files
+
+`--set NAME=PATH`, repeatable, puts PATH in the set NAME. A set answers what
+its files alone do not: how many samples read any of a group, such as files
+read together ([§FS-analysis.2](requirements.md#2-associations)), and how many read two or more of it, the samples a
+prefix holding the whole group would serve more than once. A member is spelled
+as reads are counted, after path classes ([§FS-analysis.8](requirements.md#8-path-classes)), and is a
+repository-relative path; one path may sit in several sets. An argument without
+`=`, an empty name, or a path named twice in one set is refused.
+
+The output's `sets` lists the sets in the order their names first appear, each
+with its name, its members sorted, and for each k from 1 to the number of
+members: the samples with a counted read of at least k members, their share of
+all samples, their distinct tasks, and the minimum, median and maximum of the
+step at which each of them first read its k-th member, null when none did.
+`--min-samples` and `--limit` select files, not sets, and `sets` is empty
+without `--set`.
+
 ## 7. Section joins
 
 `sections --repository REPO --map FILE --map-revision REV`, with the scope,
