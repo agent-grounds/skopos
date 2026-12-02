@@ -3,6 +3,7 @@ mod common;
 
 use common::sections::{MAP, SPEC};
 use common::*;
+use skopos::classes::Classes;
 use skopos::event::*;
 use skopos::sections::{self, Options};
 use skopos::selection::{Evidence, Revisions, Scope};
@@ -52,6 +53,7 @@ fn fixture() -> Vec<Event> {
 fn options(evidence: Evidence, min_samples: usize) -> Options {
     Options {
         evidence,
+        classes: Classes::default(),
         map_revision: "revision-1".into(),
         min_samples,
         limit: None,

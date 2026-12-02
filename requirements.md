@@ -262,7 +262,8 @@ Comparisons are descriptive; task difficulty and outcomes may differ.
 Require an explicit repository filter, a revision selection ([§FS-analysis.3](requirements.md#3-revision-selection)),
 and completed runs. The sample unit is one run/agent/session/model/epoch
 containing a counted read; the evidence selection ([§FS-analysis.2.1](requirements.md#21-evidence-selection)) decides which
-reads count. A file contributes once per sample. Samples sharing a task are not
+reads count. A file contributes once per sample, and so does a path class
+([§FS-analysis.8](requirements.md#8-path-classes)). Samples sharing a task are not
 independent experimental trials; report distinct task support too. No
 association implies dependency or necessity.
 
@@ -347,8 +348,8 @@ zero samples or runs, without inventing observations. [§FS-events.3](requiremen
 
 ## 6. Preload candidates
 
-`preload --repository REPO`, with a revision selection, optional agents, and an
-evidence selection ([§FS-analysis.2.1](requirements.md#21-evidence-selection)), emits `skopos.preload.v1`: how widely and how
+`preload --repository REPO`, with a revision selection, optional agents, an
+evidence selection ([§FS-analysis.2.1](requirements.md#21-evidence-selection)) and optional path classes ([§FS-analysis.8](requirements.md#8-path-classes)), emits `skopos.preload.v1`: how widely and how
 early the selected sessions read each file. These are the observations a caller
 weighs before placing a file in a context prefix the samples would share; the
 report claims no saving, since that depends on prices, on where the prefix
@@ -392,8 +393,8 @@ ascending, then path; an optional positive `--limit N` keeps the first N.
 
 ## 7. Section joins
 
-`sections --repository REPO --map FILE --map-revision REV`, with the scope and
-evidence selection of `preload`, joins the reads of its samples to the lines
+`sections --repository REPO --map FILE --map-revision REV`, with the scope,
+evidence selection and path classes of `preload`, joins the reads of its samples to the lines
 Grund says each declaration and section owns at revision REV. The map is NDJSON:
 for each scanned file, the record `grund cover FILE --lines 1-N --format json`
 prints, N the file's line count, with paths spelled from a configuration root at
@@ -437,6 +438,40 @@ consulted here.
 every coordinate the map names, read or not. Sort by samples descending, then
 first range (path, then first line), ID and section; a positive `--limit N`
 keeps the first N.
+
+## 8. Path classes
+
+`graph`, `related`, `preload` and `sections` take `--class PATTERN=NAME`,
+repeatable, and count every path the pattern matches as one path spelled from
+NAME. One file can sit in many places: a plan's files under a directory named
+after each ticket, or a repository's files under one checkout per branch. Each
+copy is then a path of its own, read by a few samples, and none reaches a
+threshold the role it plays would reach. [§GOAL-utility](docs/goals.md#goal-utility-useful-decisions-before-a-larger-service)
+
+A pattern is one or more `/`-separated components matched, in order, against a
+path's leading components; within a component `*` matches any run of characters
+and `?` any one, and neither crosses a `/`. A path with fewer components than
+the pattern does not match. A matching path is counted as NAME followed by its
+components after the matched ones: `panta/github-issues-*=panta/<plan>` counts
+`panta/github-issues-rhei-7-ab12/tasks/01-ticket.md` as
+`panta/<plan>/tasks/01-ticket.md`, and a pattern with as many components as the
+path names the whole file. The first class given whose pattern matches wins, and
+a path that none matches is counted as it is. A pattern and a name are
+repository-relative paths; a name holds no `*` or `?`, and a pattern no `**`,
+`[`, `]`, `{` or `}`. Anything else, or an argument without `=`, is refused.
+
+Classes apply to counted reads, after the evidence selection, and only change
+how a path is spelled: a sample that read two copies read the class once, at the
+earlier first step, with the reads and bytes of both, and no sample is added or
+removed. `related PATH` names its path as counted, and `sections` looks each
+counted path up in the map, so a map's records are spelled as the classes count;
+folding a branch checkout onto the path of another joins its reads to a map
+taken there, whose lines may have moved since, as at any other revision. The
+output's `path_classes` lists every class in the order given, with its pattern,
+its name, the distinct paths it folded among the counted reads, and those reads;
+it is empty when no class was given. A class does not make its copies one text:
+a plan's files differ per ticket, so a class's share says how often its role was
+read, not that the same text was.
 
 # FS-feedback: agent-reported unused spans
 

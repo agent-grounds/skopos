@@ -193,7 +193,7 @@ fn revision_and_evidence_selections_are_explicit_on_the_cli() {
     );
     assert_eq!(corpus["files"][0]["totals"]["reads"], 2);
     assert_eq!(corpus["agents"][0]["totals"]["recorded_exposures"], 2);
-    let preload = [
+    let preload_args = [
         "preload",
         "--repository",
         "demo",
@@ -201,7 +201,7 @@ fn revision_and_evidence_selections_are_explicit_on_the_cli() {
         "--evidence",
         "returned",
     ];
-    let preload = success(invoke(&db, &preload));
+    let preload = success(invoke(&db, &preload_args));
     assert_eq!(preload["schema"], "skopos.preload.v1");
     assert_eq!(
         (
@@ -215,4 +215,12 @@ fn revision_and_evidence_selections_are_explicit_on_the_cli() {
             .status
             .success()
     );
+    let classed = success(invoke(
+        &db,
+        &[&preload_args[..], &["--class", "b=a"]].concat(),
+    ));
+    assert_eq!(classed["path_classes"][0]["name"], "a");
+    assert_eq!(classed["distinct_files"], 1, "b is counted as a");
+    let refused = invoke(&db, &[&preload_args[..], &["--class", "b/**=a"]].concat());
+    assert!(!refused.status.success() && refused.stdout.is_empty());
 }

@@ -1,6 +1,7 @@
 //! How widely and how early samples read each file: what a caller weighs before
 //! a shared context prefix, never a saving. §FS-analysis.6
 
+use crate::classes::{Classes, Folded};
 use crate::event::*;
 use crate::selection::{Evidence, Scope};
 use anyhow::{Context, Result, ensure};
@@ -9,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub struct Options {
     pub evidence: Evidence,
+    pub classes: Classes,
     pub early: u64,
     pub min_samples: usize,
     pub limit: Option<usize>,
@@ -66,6 +68,8 @@ pub struct Preload {
     /// Null when every agent counted. §FS-analysis.5
     pub selected_agents: Option<BTreeSet<String>>,
     pub evidence: &'static str,
+    /// What each `--class` folded; empty when none was given. §FS-analysis.8
+    pub path_classes: Vec<Folded>,
     pub sample_unit: &'static str,
     pub interpretation: &'static str,
     pub samples: usize,
@@ -84,7 +88,7 @@ pub struct Preload {
 struct Sample<'a> {
     task: &'a str,
     last: Option<u64>,
-    first: BTreeMap<&'a str, u64>,
+    first: BTreeMap<String, u64>,
 }
 
 #[derive(Default)]
@@ -115,8 +119,9 @@ pub fn report(events: &[Event], scope: &Scope, options: &Options) -> Result<Prel
         .filter_map(|e| matches!(e.data, EventData::RunEnd { .. }).then_some(e.run_id.as_str()))
         .collect();
     let mut samples: BTreeMap<(&str, &str, &str), Sample> = BTreeMap::new();
-    let mut reads: BTreeMap<&str, Reads> = BTreeMap::new();
+    let mut reads: BTreeMap<String, Reads> = BTreeMap::new();
     let mut revisions = BTreeSet::new();
+    let mut classes = options.classes.counter();
     for event in events {
         if !scope.admits(event) || !completed.contains(event.run_id.as_str()) {
             continue;
@@ -131,9 +136,11 @@ pub fn report(events: &[Event], scope: &Scope, options: &Options) -> Result<Prel
         let observed = match &event.data {
             EventData::Read(read) => {
                 if options.evidence.admits(read) {
-                    let first = sample.first.entry(&read.path).or_insert(event.step);
+                    // Copies a class folds are one file: the earlier first step. §FS-analysis.8
+                    let path = classes.fold(&read.path);
+                    let first = sample.first.entry(path.clone()).or_insert(event.step);
                     *first = (*first).min(event.step);
-                    let file = reads.entry(&read.path).or_default();
+                    let file = reads.entry(path).or_default();
                     file.reads += 1;
                     match read.bytes {
                         Some(bytes) => {
@@ -158,7 +165,7 @@ pub fn report(events: &[Event], scope: &Scope, options: &Options) -> Result<Prel
     let mut firsts: BTreeMap<&str, (Vec<u64>, BTreeSet<&str>)> = BTreeMap::new();
     for sample in samples.values() {
         for (path, step) in &sample.first {
-            let entry = firsts.entry(path).or_default();
+            let entry = firsts.entry(path.as_str()).or_default();
             entry.0.push(*step);
             entry.1.insert(sample.task);
         }
@@ -201,6 +208,7 @@ pub fn report(events: &[Event], scope: &Scope, options: &Options) -> Result<Prel
         revisions,
         selected_agents: scope.agents.selected(),
         evidence: options.evidence.describe(),
+        path_classes: classes.report(),
         sample_unit: "run/agent/session",
         interpretation: "How widely and early samples read each file; candidates for a shared \
             context prefix, not savings, which depend on prices, prefix placement, churn and \

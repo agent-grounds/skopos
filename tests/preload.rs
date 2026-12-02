@@ -2,6 +2,7 @@
 mod common;
 
 use common::*;
+use skopos::classes::Classes;
 use skopos::event::*;
 use skopos::preload::{self, Options, Spread};
 use skopos::selection::{Agents, Evidence, Revisions, Scope};
@@ -48,6 +49,7 @@ fn fixture() -> Vec<Event> {
 fn options(evidence: Evidence) -> Options {
     Options {
         evidence,
+        classes: Classes::default(),
         early: 5,
         min_samples: 2,
         limit: None,
