@@ -399,7 +399,7 @@ group, such as files read together ([§FS-analysis.2](requirements.md#2-associat
 it, the samples a prefix holding the whole group would serve more than once. A
 member is a literal repository-relative path, spelled by the path classes
 ([§FS-analysis.8](requirements.md#8-path-classes)) like a read, so a copy's path and its counted path name the same
-member; one path may sit in several sets. An argument without `=`, an empty
+member; one path may sit in several sets. An argument without `=`, a blank
 name, a member that is not a relative path or holds `*` or `?`, and two members
 of one set that count as one path are refused before the ledger is opened.
 
