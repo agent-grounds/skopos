@@ -20,7 +20,7 @@ use std::{
 fn associations(events: &[skopos::event::Event], selection: Selection) -> Result<graph::Graph> {
     let options = graph::Options {
         evidence: selection.evidence.into(),
-        classes: selection.classes.classes()?,
+        classes: selection.classes.classes(),
         min_support: selection.min_support,
     };
     graph::build(events, &selection.scope.scope(), &options)
@@ -135,6 +135,8 @@ fn execute(cli: Cli) -> Result<Value> {
         }
         Command::Related { path, selection } => {
             validation::relative_path(&path)?;
+            // Either spelling of a copy selects its class. §FS-analysis.8
+            let path = selection.classes.classes().counter().fold(&path);
             let mut result = associations(&events, selection)?;
             result.edges.retain(|edge| edge.source == path);
             serde_json::to_value(result)?
@@ -153,7 +155,7 @@ fn execute(cli: Cli) -> Result<Value> {
         } => {
             let options = preload::Options {
                 evidence: evidence.into(),
-                classes: classes.classes()?,
+                classes: classes.classes(),
                 early,
                 min_samples,
                 limit,
@@ -171,7 +173,7 @@ fn execute(cli: Cli) -> Result<Value> {
         } => {
             let options = sections::Options {
                 evidence: evidence.into(),
-                classes: classes.classes()?,
+                classes: classes.classes(),
                 map_revision,
                 min_samples,
                 limit,

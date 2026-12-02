@@ -85,6 +85,10 @@ fn matches(glob: &str, text: &str) -> bool {
 pub struct Classes(Vec<Class>);
 
 impl Classes {
+    pub fn new(classes: Vec<Class>) -> Self {
+        Self(classes)
+    }
+
     pub fn parse(specs: &[String]) -> Result<Self> {
         specs
             .iter()
@@ -109,7 +113,8 @@ pub struct Counter<'c> {
 }
 
 impl Counter<'_> {
-    /// The path as counted: the first matching class's spelling, else the path.
+    /// The path as counted: the first matching class's spelling, else the path. The
+    /// spelling is never matched again.
     pub fn fold(&mut self, path: &str) -> String {
         for (index, class) in self.classes.0.iter().enumerate() {
             if let Some(counted) = class.fold(path) {

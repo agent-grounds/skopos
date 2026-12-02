@@ -7,7 +7,9 @@
   within one component) is counted as NAME followed by the rest, so the copies
   of a plan file under each ticket's directory, or of a file under each branch
   checkout, count as one path. The first match wins, classes apply to counted
-  reads only, and `path_classes` reports what each class folded.
+  reads only, and `path_classes` reports what each class matched. `related
+  PATH` folds PATH like a read, and a mapped read a class respelled makes a
+  `sections` join `approximate`.
 - New `sections` command (`skopos.sections.v1`): joins read line ranges to the
   lines each Grund declaration and section owns at `--map-revision`, from the
   NDJSON of `grund cover FILE --lines 1-N --format json` per scanned file. Per

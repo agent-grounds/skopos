@@ -2,7 +2,7 @@
 //! §FS-ledger.2 §FS-analysis.2.1 §FS-analysis.3 §FS-analysis.5 §FS-analysis.8
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use skopos::classes::Classes;
+use skopos::classes::{Class, Classes};
 use skopos::selection::{Agents, Evidence, Revisions, Scope};
 use std::path::PathBuf;
 
@@ -158,13 +158,13 @@ pub(crate) struct Selection {
 pub(crate) struct ClassArgs {
     /// Count every path whose leading components match PATTERN (`*` and `?` within one
     /// component) as NAME plus the rest; repeatable, the first match wins.
-    #[arg(long = "class", value_name = "PATTERN=NAME")]
-    classes: Vec<String>,
+    #[arg(long = "class", value_name = "PATTERN=NAME", value_parser = Class::parse)]
+    classes: Vec<Class>,
 }
 
 impl ClassArgs {
-    pub(crate) fn classes(&self) -> anyhow::Result<Classes> {
-        Classes::parse(&self.classes)
+    pub(crate) fn classes(&self) -> Classes {
+        Classes::new(self.classes.clone())
     }
 }
 

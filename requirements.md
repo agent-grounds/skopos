@@ -428,9 +428,10 @@ counted reads of files the map names and of files it does not, the files and
 coordinates in the map, the map revision, and `alignment`.
 
 The map's line numbers hold for the revision it was taken at. `alignment` is
-`exact` only when `--revision` names that revision; otherwise it is
-`approximate`, since a run at another or an unknown revision may have read lines
-the map has since moved. Skopos never resolves a coordinate against a live
+`exact` only when `--revision` names that revision and no path class
+([§FS-analysis.8](requirements.md#8-path-classes)) respelled a mapped read; otherwise it is `approximate`, since a
+run at another or an unknown revision, or a copy a class folded, may have read
+lines the map has since moved. Skopos never resolves a coordinate against a live
 checkout, and a Grund reference recorded at capture is evidence of its own, not
 consulted here.
 
@@ -442,10 +443,10 @@ keeps the first N.
 ## 8. Path classes
 
 `graph`, `related`, `preload` and `sections` take `--class PATTERN=NAME`,
-repeatable, and count every path the pattern matches as one path spelled from
-NAME. One file can sit in many places: a plan's files under a directory named
-after each ticket, or a repository's files under one checkout per branch. Each
-copy is then a path of its own, read by a few samples, and none reaches a
+repeatable, split at the first `=`, and count the paths the pattern matches
+under NAME. One file can sit in many places: a plan's files under a directory
+named after each ticket, or a repository's files under one checkout per branch.
+Each copy is then a path of its own, read by a few samples, and none reaches a
 threshold the role it plays would reach. [§GOAL-utility](docs/goals.md#goal-utility-useful-decisions-before-a-larger-service)
 
 A pattern is one or more `/`-separated components matched, in order, against a
@@ -455,23 +456,29 @@ the pattern does not match. A matching path is counted as NAME followed by its
 components after the matched ones: `panta/github-issues-*=panta/<plan>` counts
 `panta/github-issues-rhei-7-ab12/tasks/01-ticket.md` as
 `panta/<plan>/tasks/01-ticket.md`, and a pattern with as many components as the
-path names the whole file. The first class given whose pattern matches wins, and
-a path that none matches is counted as it is. A pattern and a name are
-repository-relative paths; a name holds no `*` or `?`, and a pattern no `**`,
-`[`, `]`, `{` or `}`. Anything else, or an argument without `=`, is refused.
+path names the whole file. A branch whose name holds a `/` is as many components
+deep, so `rhei/fix/*=rhei/main` and `rhei/repro/*=rhei/main` fold those
+checkouts, where `rhei/*=rhei/main` would count `rhei/fix/issue-1/src/a.rs` as
+`rhei/main/issue-1/src/a.rs`. The first class given whose pattern matches wins,
+its spelling is not matched again, and a path that none matches is counted as
+it is, so a path already spelled as a class counts as one with the copies it
+folds. A pattern and a name are repository-relative paths; a name holds no `*`
+or `?`, and a pattern no `**`, `[`, `]`, `{` or `}`. Anything else, or an
+argument without `=`, is refused before the ledger is opened.
 
 Classes apply to counted reads, after the evidence selection, and only change
 how a path is spelled: a sample that read two copies read the class once, at the
 earlier first step, with the reads and bytes of both, and no sample is added or
-removed. `related PATH` names its path as counted, and `sections` looks each
-counted path up in the map, so a map's records are spelled as the classes count;
-folding a branch checkout onto the path of another joins its reads to a map
-taken there, whose lines may have moved since, as at any other revision. The
-output's `path_classes` lists every class in the order given, with its pattern,
-its name, the distinct paths it folded among the counted reads, and those reads;
-it is empty when no class was given. A class does not make its copies one text:
-a plan's files differ per ticket, so a class's share says how often its role was
-read, not that the same text was.
+removed. `related PATH` is spelled by the classes like a read, so a copy's path
+and its counted path select the same edges. `sections` looks each counted path
+up in the map, so a map's records are spelled as the classes count; a read a
+class respelled may come from a copy whose lines differ from the map's, so it
+makes the alignment `approximate` ([§FS-analysis.7](requirements.md#7-section-joins)). The output's `path_classes` lists
+every class in the order given, with its pattern, its name, the distinct paths
+it matched among the counted reads, and those reads; it is empty when no class
+was given. A class does not make its copies one text: a plan's files differ per
+ticket, so a class's share says how often its role was read, not that the same
+text was.
 
 # FS-feedback: agent-reported unused spans
 
