@@ -53,6 +53,23 @@ pub fn complete(mut events: Vec<Event>) -> Vec<Event> {
     events
 }
 
+/// Mark a read inferred, dropping what filesystem-only access cannot measure.
+pub fn inferred(mut event: Event, method: Method, exposure: Exposure) -> Event {
+    let EventData::Read(data) = &mut event.data else {
+        unreachable!()
+    };
+    data.provenance = Provenance {
+        method,
+        exposure,
+        confidence: Confidence::Inferred,
+    };
+    if exposure == Exposure::FilesystemOnly {
+        data.bytes = None;
+        data.output_sha256 = None;
+    }
+    event
+}
+
 pub fn pi_options() -> skopos::pi::Options {
     skopos::pi::Options {
         repository: "demo".to_string(),

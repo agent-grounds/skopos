@@ -1,9 +1,10 @@
 //! JSON CLI for offline ingestion and inspection. §FS-ledger.2
 
 use anyhow::{Context, Result};
-use clap::{Args, Parser, Subcommand};
+use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
-use skopos::{feedback, graph, parse_events, pi, report, splits, store, validation};
+use skopos::selection::{Evidence, Revisions};
+use skopos::{corpus, feedback, graph, parse_events, pi, report, splits, store, validation};
 use std::{
     collections::BTreeSet,
     fs::File,
@@ -58,8 +59,18 @@ enum Command {
         #[command(flatten)]
         selection: Selection,
     },
-    /// Show associations for one historical repository revision.
+    /// Show associations for one historical revision, or pooled across revisions.
     Graph(Selection),
+    /// Sum run reports per file and per agent across a repository's completed runs.
+    Corpus {
+        #[arg(long)]
+        repository: String,
+        #[command(flatten)]
+        revisions: RevisionArgs,
+        /// Keep only the first N files (default: all).
+        #[arg(long)]
+        limit: Option<usize>,
+    },
     /// Join agent-reported unused spans to reads; output file/chapter split review candidates.
     SplitCandidates {
         file: String,
@@ -78,10 +89,57 @@ enum Command {
 struct Selection {
     #[arg(long)]
     repository: String,
-    #[arg(long)]
-    revision: String,
+    #[command(flatten)]
+    revisions: RevisionArgs,
+    /// Which reads count: recorded tool returns, or all reads including inferred ones.
+    #[arg(long, value_enum, default_value_t = EvidenceArg::Recorded)]
+    evidence: EvidenceArg,
     #[arg(long, default_value_t = 2)]
     min_support: usize,
+}
+
+/// Exactly one revision selection; pooling is never implicit. §FS-analysis.3
+#[derive(Args)]
+#[group(required = true, multiple = false)]
+struct RevisionArgs {
+    /// Count only runs recorded at this historical revision.
+    #[arg(long)]
+    revision: Option<String>,
+    /// Pool runs of every revision, including unknown ones; results then mix revisions.
+    #[arg(long)]
+    any_revision: bool,
+}
+
+impl RevisionArgs {
+    fn selection(self) -> Revisions {
+        self.revision.map_or(Revisions::Any, Revisions::Exact)
+    }
+}
+
+/// Recorded evidence stays the default. §FS-analysis.2.1
+#[derive(Clone, Copy, ValueEnum)]
+enum EvidenceArg {
+    Recorded,
+    All,
+}
+
+impl From<EvidenceArg> for Evidence {
+    fn from(arg: EvidenceArg) -> Self {
+        match arg {
+            EvidenceArg::Recorded => Evidence::Recorded,
+            EvidenceArg::All => Evidence::All,
+        }
+    }
+}
+
+fn associations(events: &[skopos::event::Event], selection: Selection) -> Result<graph::Graph> {
+    graph::build(
+        events,
+        &selection.repository,
+        &selection.revisions.selection(),
+        selection.evidence.into(),
+        selection.min_support,
+    )
 }
 
 fn input(file: &str) -> Result<Box<dyn BufRead>> {
@@ -155,20 +213,20 @@ fn execute(cli: Cli) -> Result<Value> {
         }
         Command::Related { path, selection } => {
             validation::relative_path(&path)?;
-            let mut result = graph::build(
-                &events,
-                &selection.repository,
-                &selection.revision,
-                selection.min_support,
-            )?;
+            let mut result = associations(&events, selection)?;
             result.edges.retain(|edge| edge.source == path);
             serde_json::to_value(result)?
         }
-        Command::Graph(selection) => serde_json::to_value(graph::build(
+        Command::Graph(selection) => serde_json::to_value(associations(&events, selection)?)?,
+        Command::Corpus {
+            repository,
+            revisions,
+            limit,
+        } => serde_json::to_value(corpus::summarize(
             &events,
-            &selection.repository,
-            &selection.revision,
-            selection.min_support,
+            &repository,
+            &revisions.selection(),
+            limit,
         )?)?,
         // §FS-feedback.3: Feedback is a sidecar, never a mutation of sealed observations.
         Command::SplitCandidates {

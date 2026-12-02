@@ -2,7 +2,12 @@
 mod common;
 
 use common::*;
+use skopos::selection::{Evidence, Revisions};
 use skopos::{event::*, graph, report};
+
+fn exact() -> Revisions {
+    Revisions::Exact("revision-1".into())
+}
 
 #[test]
 fn rereads_respect_edits_compaction_agents_and_ranges() {
@@ -78,7 +83,7 @@ fn graph_matches_known_probabilities_and_excludes_partial_other_revisions_and_in
     data.provenance.confidence = Confidence::Inferred;
     data.provenance.method = Method::ShellInference;
     events.extend(complete(vec![inferred]));
-    let graph = graph::build(&events, "demo", "revision-1", 2).unwrap();
+    let graph = graph::build(&events, "demo", &exact(), Evidence::Recorded, 2).unwrap();
     assert_eq!(graph.samples, 4);
     assert_eq!(graph.distinct_tasks, 4);
     let edge = graph
@@ -100,27 +105,95 @@ fn siblings_never_create_pairs_and_same_batch_has_no_direction() {
     child.event_id = "child".into();
     child.agent_id = "child".into();
     let events = complete(vec![read("one", 1, "a"), child]);
-    let result = graph::build(&events, "demo", "revision-1", 1).unwrap();
+    let result = graph::build(&events, "demo", &exact(), Evidence::Recorded, 1).unwrap();
     assert_eq!(result.samples, 2);
     assert!(result.edges.is_empty());
     let mut parallel = read("two", 2, "b");
     parallel.step = 1;
     let events = complete(vec![read("two", 1, "a"), parallel]);
-    let result = graph::build(&events, "demo", "revision-1", 1).unwrap();
+    let result = graph::build(&events, "demo", &exact(), Evidence::Recorded, 1).unwrap();
     assert_eq!(result.edges.len(), 2);
     assert!(result.edges.iter().all(|e| e.next_step_support == 0));
 }
 
 #[test]
 fn empty_graph_and_overflow_are_explicit() {
-    let graph = graph::build(&[], "demo", "revision-1", 1).unwrap();
+    let graph = graph::build(&[], "demo", &exact(), Evidence::Recorded, 1).unwrap();
     assert_eq!(graph.samples, 0);
     assert!(graph.edges.is_empty());
-    assert!(graph::build(&[], "demo", "revision-1", 0).is_err());
+    assert!(graph::build(&[], "demo", &exact(), Evidence::Recorded, 0).is_err());
     let mut large = read("one", 1, "a");
     let EventData::Read(data) = &mut large.data else {
         unreachable!()
     };
     data.bytes = Some(u64::MAX);
     assert!(report::run(&[large, read("one", 2, "b")], "one").is_err());
+}
+
+#[test]
+fn inferred_evidence_and_pooled_revisions_are_explicit_opt_ins() {
+    let mut events = complete(vec![read("one", 1, "a"), read("one", 2, "b")]);
+    events.extend(complete(vec![
+        inferred(
+            read("shell", 1, "a"),
+            Method::ShellInference,
+            Exposure::ToolReturned,
+        ),
+        inferred(
+            read("shell", 2, "b"),
+            Method::ShellInference,
+            Exposure::ToolReturned,
+        ),
+    ]));
+    events.extend(complete(vec![
+        inferred(
+            read("trace", 1, "a"),
+            Method::OsTrace,
+            Exposure::FilesystemOnly,
+        ),
+        read("trace", 2, "b"),
+    ]));
+    let mut unknown = complete(vec![read("unknown", 1, "a"), read("unknown", 2, "b")]);
+    unknown.iter_mut().for_each(|event| event.revision = None);
+    let mut later = complete(vec![read("later", 1, "a"), read("later", 2, "b")]);
+    later
+        .iter_mut()
+        .for_each(|event| event.revision = Some("revision-2".into()));
+    events.extend(unknown.into_iter().chain(later));
+    skopos::validation::history(&events).unwrap();
+
+    let recorded = graph::build(&events, "demo", &exact(), Evidence::Recorded, 1).unwrap();
+    assert_eq!(recorded.samples, 2);
+    assert_eq!(
+        recorded.evidence,
+        "recorded tool returns or model submissions; noncausal"
+    );
+    assert_eq!(recorded.revision.as_deref(), Some("revision-1"));
+    assert_eq!(recorded.revision_selection, "exact");
+
+    let all = graph::build(&events, "demo", &exact(), Evidence::All, 1).unwrap();
+    assert_eq!(all.samples, 3);
+    assert!(all.evidence.contains("inferred and filesystem-only"));
+    let edge = all
+        .edges
+        .iter()
+        .find(|e| e.source == "a" && e.target == "b")
+        .unwrap();
+    assert_eq!((edge.support, edge.next_step_support), (3, 3));
+
+    let pooled = graph::build(&events, "demo", &Revisions::Any, Evidence::Recorded, 1).unwrap();
+    assert_eq!(pooled.samples, 4);
+    assert_eq!(
+        (pooled.revision, pooled.revision_selection),
+        (None, "mixed")
+    );
+    assert_eq!(
+        pooled.revisions.into_iter().collect::<Vec<_>>(),
+        [None, Some("revision-1".into()), Some("revision-2".into())]
+    );
+
+    let absent = Revisions::Exact("absent".into());
+    let empty = graph::build(&events, "demo", &absent, Evidence::All, 1).unwrap();
+    assert_eq!(empty.samples, 0);
+    assert!(empty.revisions.is_empty() && empty.edges.is_empty());
 }

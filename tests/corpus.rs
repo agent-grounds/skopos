@@ -1,0 +1,169 @@
+//! Corpus totals are run reports summed per file and per agent. §FS-analysis.4 §FS-analysis.3
+mod common;
+
+use common::*;
+use skopos::selection::Revisions;
+use skopos::{corpus, event::*, report};
+use std::collections::BTreeMap;
+
+type Sums = BTreeMap<String, BTreeMap<String, u64>>;
+
+fn each(mut events: Vec<Event>, change: impl Fn(&mut Event)) -> Vec<Event> {
+    events.iter_mut().for_each(change);
+    events
+}
+
+fn summary(run: &str, sequence: u64, selected_entries: u64) -> Event {
+    let mut event = read(run, sequence, "unused");
+    event.data = EventData::ImportSummary(Coverage {
+        selected_entries,
+        recognized_reads: 1,
+        unsupported_tool_results: 2,
+        failed_tool_results: 0,
+    });
+    event
+}
+
+fn fixture() -> Vec<Event> {
+    let mut unmeasured = read("two", 2, "c");
+    let EventData::Read(data) = &mut unmeasured.data else {
+        unreachable!()
+    };
+    (data.bytes, data.output_sha256) = (None, None);
+    let shared = |event: &mut Event| event.task_id = "shared".into();
+    let mut events = each(
+        complete(vec![
+            read("one", 1, "a"),
+            read("one", 2, "a"),
+            inferred(
+                read("one", 3, "b"),
+                Method::ShellInference,
+                Exposure::ToolReturned,
+            ),
+            summary("one", 4, 5),
+        ]),
+        shared,
+    );
+    events.extend(each(
+        complete(vec![read("two", 1, "a"), unmeasured, summary("two", 3, 7)]),
+        shared,
+    ));
+    events.extend(each(complete(vec![read("review", 1, "a")]), |event| {
+        event.agent_id = "reviewer".into();
+        event.revision = Some("revision-2".into());
+    }));
+    events.extend(each(complete(vec![read("unknown", 1, "b")]), |event| {
+        event.revision = None;
+    }));
+    events.extend(each(complete(vec![read("elsewhere", 1, "a")]), |event| {
+        event.repository = "other".into();
+    }));
+    events.push(read("partial", 1, "a"));
+    skopos::validation::history(&events).unwrap();
+    events
+}
+
+fn totals(value: impl serde::Serialize) -> BTreeMap<String, u64> {
+    serde_json::from_value(serde_json::to_value(value).unwrap()).unwrap()
+}
+
+fn summed_reports(events: &[Event], runs: &[&str]) -> Sums {
+    let mut sums = Sums::new();
+    for run in runs {
+        for file in report::run(events, run).unwrap().files {
+            let sum = sums.entry(file.path).or_default();
+            for (field, value) in totals(&file.totals) {
+                *sum.entry(field).or_default() += value;
+            }
+        }
+    }
+    sums
+}
+
+#[test]
+fn exact_revision_sums_run_reports_and_excludes_partial_runs() {
+    let events = fixture();
+    let exact = Revisions::Exact("revision-1".into());
+    let result = corpus::summarize(&events, "demo", &exact, None).unwrap();
+    assert_eq!(result.schema, "skopos.corpus.v1");
+    assert_eq!(
+        (result.revision.as_deref(), result.revision_selection),
+        (Some("revision-1"), "exact")
+    );
+    assert_eq!(
+        (
+            result.runs,
+            result.excluded_incomplete_runs,
+            result.distinct_tasks
+        ),
+        (2, 1, 1)
+    );
+    assert_eq!(result.import_coverage.selected_entries, 12);
+    assert_eq!(result.import_coverage.unsupported_tool_results, 4);
+    let order: Vec<_> = result.files.iter().map(|f| f.path.as_str()).collect();
+    assert_eq!(order, ["a", "b", "c"], "reads, then known bytes, then path");
+    let a = &result.files[0];
+    assert_eq!((a.runs, a.distinct_tasks, a.totals.reads), (2, 1, 3));
+    assert_eq!(
+        a.totals.identical_reread_candidates, 1,
+        "the second run's identical text is not a reread"
+    );
+    assert_eq!(result.files[1].totals.recorded_exposures, 0);
+    assert_eq!(result.files[2].totals.missing_byte_counts, 1);
+    let corpus: Sums = result
+        .files
+        .iter()
+        .map(|file| (file.path.clone(), totals(&file.totals)))
+        .collect();
+    assert_eq!(corpus, summed_reports(&events, &["one", "two"]));
+    assert_eq!(result.agents.len(), 1);
+    assert_eq!(
+        (result.agents[0].runs, result.agents[0].totals.reads),
+        (2, 5)
+    );
+    assert_eq!(result.totals.reads, 5);
+}
+
+#[test]
+fn pooled_revisions_say_they_mix_and_limit_keeps_the_count() {
+    let events = fixture();
+    let result = corpus::summarize(&events, "demo", &Revisions::Any, Some(1)).unwrap();
+    assert_eq!(
+        (result.revision, result.revision_selection),
+        (None, "mixed")
+    );
+    assert_eq!(
+        result.revisions.into_iter().collect::<Vec<_>>(),
+        [None, Some("revision-1".into()), Some("revision-2".into())]
+    );
+    assert_eq!(
+        (
+            result.runs,
+            result.excluded_incomplete_runs,
+            result.distinct_tasks
+        ),
+        (4, 1, 3)
+    );
+    assert_eq!(
+        (result.distinct_files, result.limit, result.files.len()),
+        (3, Some(1), 1)
+    );
+    assert_eq!(
+        (result.files[0].path.as_str(), result.files[0].runs),
+        ("a", 3)
+    );
+    let agents: Vec<_> = result
+        .agents
+        .iter()
+        .map(|a| (a.agent_id.as_str(), a.runs, a.totals.reads))
+        .collect();
+    assert_eq!(agents, [("agent", 3, 6), ("reviewer", 1, 1)]);
+    let elsewhere = corpus::summarize(&events, "other", &Revisions::Any, None).unwrap();
+    assert_eq!((elsewhere.runs, elsewhere.totals.reads), (1, 1));
+    let absent = corpus::summarize(&events, "absent", &Revisions::Any, None).unwrap();
+    assert_eq!(
+        (absent.runs, absent.files.len(), absent.revisions.len()),
+        (0, 0, 0)
+    );
+    assert!(corpus::summarize(&events, "demo", &Revisions::Any, Some(0)).is_err());
+}
