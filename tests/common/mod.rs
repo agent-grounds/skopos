@@ -1,6 +1,8 @@
 //! Synthetic event builders; no real session data. §FS-events
 #![allow(dead_code)]
 
+pub mod praktor;
+
 use skopos::event::*;
 
 pub fn read(run: &str, sequence: u64, path: &str) -> Event {

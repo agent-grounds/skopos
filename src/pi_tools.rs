@@ -1,6 +1,6 @@
 //! Translate supported native tool results, without opening source files. §FS-pi.2
 
-use crate::{event::*, validation};
+use crate::{event::*, validation::local_path};
 use anyhow::{Result, ensure};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -10,39 +10,6 @@ pub(crate) struct Call {
     pub arguments: Value,
     pub step: u64,
     pub model: Option<String>,
-}
-
-fn lexical_absolute(path: &str) -> Option<Vec<&str>> {
-    if !path.starts_with('/') || path.contains('\\') {
-        return None;
-    }
-    let mut parts = Vec::new();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop()?;
-            }
-            _ => parts.push(part),
-        }
-    }
-    Some(parts)
-}
-
-fn local_path(cwd: &str, path: &str) -> Option<String> {
-    let absolute = if path.starts_with('/') {
-        path.to_string()
-    } else {
-        format!("{cwd}/{path}")
-    };
-    let root = lexical_absolute(cwd)?;
-    let target = lexical_absolute(&absolute)?;
-    if !target.starts_with(&root) {
-        return None;
-    }
-    let relative = target[root.len()..].join("/");
-    validation::relative_path(&relative).ok()?;
-    Some(relative)
 }
 
 pub(crate) fn result(call: &Call, message: &Value, cwd: &str) -> Result<Option<EventData>> {

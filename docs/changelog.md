@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- New `import-praktor FILE` (`-` for stdin, `skopos.import-praktor.v1`) imports
+  a `praktor events` v1 stream: reads, edits and context boundaries, with
+  repository, worktree and revision derived by running git in each session's
+  directory (`--moved FROM=TO` for a checkout that has moved). Another `v`
+  refuses the whole stream before anything is written; unreadable, cut, open
+  and unattributed sessions are reported, and a copied call is kept once.
+- A new read exposure, `harness_attached`, for a file the harness put into
+  context without a tool call. `graph` and `related` leave it out of recorded
+  evidence and count it under `--evidence all`; run reports and `corpus` count
+  every read, as before, with its provenance.
 - `graph` and `related` take `--evidence recorded|all`. The default is
   unchanged; `all` also counts inferred and filesystem-only reads, and the
   `evidence` field says which evidence was counted.

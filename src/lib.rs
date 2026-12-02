@@ -1,11 +1,15 @@
-//! Offline observations and analyses of context acquisition. §FS-ledger §FS-analysis
+//! Offline observations and analyses of context acquisition. §FS-ledger §FS-analysis §FS-praktor
 
+pub mod checkout;
 pub mod corpus;
 pub mod event;
 pub mod feedback;
 pub mod graph;
 pub mod pi;
 mod pi_tools;
+pub mod praktor;
+pub mod praktor_import;
+pub mod praktor_map;
 pub mod report;
 pub mod selection;
 pub mod splits;

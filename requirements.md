@@ -30,11 +30,17 @@ lowercase hexadecimal digits.
 No content, prompt, raw tool arguments, or arbitrary metadata fields are stored.
 
 Provenance separates method (`runtime`, `native_transcript`, `shell_inference`,
-`os_trace`), exposure (`tool_returned`, `model_submitted`, `filesystem_only`),
-and confidence (`recorded`, `inferred`). OS traces can only assert inferred
-filesystem access; shell inference cannot assert model submission. A truncated
-or unknown-truncation read cannot assert an exact delivered range. Filesystem
-events cannot assert returned bytes, tokens, fingerprints, or delivered ranges.
+`os_trace`), exposure (`tool_returned`, `harness_attached`, `model_submitted`,
+`filesystem_only`), and confidence (`recorded`, `inferred`). OS traces can only
+assert inferred filesystem access; shell inference cannot assert model
+submission or a harness attachment. A truncated or unknown-truncation read
+cannot assert an exact delivered range. Filesystem events cannot assert returned
+bytes, tokens, fingerprints, or delivered ranges.
+
+`harness_attached` is text the harness records putting into the context without
+a tool call, such as an instruction file it loaded. It is recorded, from a
+native transcript or the runtime, and names no line range: the text may be part
+of a file. Like a tool return it is not confirmed model submission. [§FS-praktor.3](requirements.md#3-observations)
 
 An `edit` invalidates previous reread candidates for that path in the same
 agent context. Optional Grund identity is supplied by capture, not resolved
@@ -69,9 +75,9 @@ is an actionable error. New databases default to `.skopos/ledger.sqlite3`.
 
 ## 2. CLI
 
-`import FILE` accepts normalized JSONL; `import-pi FILE` accepts the native
-format below. `-` reads stdin. `reads RUN` emits recorded events;
-`files RUN` and `report RUN` produce a run report; `compare A B` returns both
+`import FILE` accepts normalized JSONL; `import-pi FILE` and `import-praktor
+FILE` accept the native formats below. `-` reads stdin. `reads RUN` emits
+recorded events; `files RUN` and `report RUN` produce a run report; `compare A B` returns both
 reports and descriptive differences. `status` lists stored runs and completion.
 `related PATH` and `graph` emit the associations defined below, and `corpus`
 sums run reports across a repository's runs. All successful
@@ -119,6 +125,107 @@ snapshot. `--task` defaults to run ID. Use the session header's cwd and session
 ID; use `pi` as the agent ID. `--complete` explicitly seals the snapshot with
 unknown outcome. Header data, content, summaries, and raw arguments are discarded
 after normalization. Store only the fields allowed by the event contract.
+
+# FS-praktor: import a praktor event stream
+
+Map the tool and context events of `praktor events`, version 1, onto
+`skopos.event.v1`. praktor reads the harness and keeps no content; skopos owns
+the mapping and the repository facts, as praktor's roadmap ruled (open
+question 10). The stream carries no prompt, output or raw argument, so neither
+does the ledger. [§GOAL-evidence](docs/goals.md#goal-evidence-trustworthy-context-observations) [§FS-ledger.1](requirements.md#1-import-and-persistence)
+
+## 1. The stream
+
+Read the whole stream before writing. Every nonblank line is a JSON object whose
+`v` is 1; another `v`, a line that is not an object, or a field the mapping
+reads that is missing or of the wrong type refuses the stream, and the ledger is
+neither created nor changed. Each session opens with its `header`, its `tool`
+and `context` events follow, and one `end` line closes the stream; an event
+before any header, or a line after `end`, is malformed. As praktor's version 1
+allows, unknown fields and event kinds, such as `usage`, are ignored, and a
+context `kind` not known here is read as a context boundary. An unknown value of
+a closed field the mapping reads, such as a subject's `access`, is malformed.
+
+A stream with no `end` line, or whose `end` counts other headers than it holds,
+was cut. A session is whole when it holds as many tool and context events as its
+header's `calls` and `context` counts. Neither refuses the stream: the output
+says it was cut, and only whole sessions can be sealed.
+
+## 2. Attribution
+
+praktor names no repository. skopos runs `git` in the session's directory: the
+header's `cwd`, else a subagent's parent's directory in the same stream, else
+the rhei header's `checkout_root`. It opens no file a call names. `--moved
+FROM=TO`, repeatable, runs `git` under TO for a directory recorded under FROM,
+for a checkout that has since moved; recorded paths keep their FROM form.
+
+The worktree is the session's directory with git's prefix removed lexically, so
+a symbolic link cannot move it. The repository is the last two path components
+of the `origin` remote's URL; its host, user and any credential are dropped, and
+`--repository` replaces it for every session. The revision is the header's
+`commit`, the source's own record, when it has one. Otherwise it is the
+checkout's `HEAD` when importing, which may postdate the session; with neither
+it is unknown. The output names its source per session. A run keeps one
+revision, so importing a stored session again after its checkout's `HEAD` moved
+is a conflict, refused as a whole.
+
+The run is the session ID. The task is `--task`, else the rhei header's
+`task`, else the root session, the ID before its first `/`, so a subagent
+shares its parent's task. The agent is the harness. A session whose directory
+is unknown, outside a git worktree, or without a repository imports nothing,
+and neither does one with no instant at all ([§FS-praktor.3](requirements.md#3-observations)); each is reported.
+
+## 3. Observations
+
+Each subject of a tool event is one observation keyed by its call's identity,
+access, path and requested range:
+
+1. **Reads** — A `tool` read is `native_transcript`/`tool_returned`/`recorded`; a
+   `shell` read is `shell_inference`/`tool_returned`/`inferred`. The requested
+   range and truncation are kept. A delivered range is kept only when the read
+   is known untruncated ([§FS-events.2](requirements.md#2-reads-and-edits)). Bytes and fingerprint are kept only for a
+   text digest whose scope is the subject, the one case in which praktor says
+   it is that read's own output. `total_lines` is dropped.
+2. **Changes** — An `edit`, `write` or `delete` is an `edit`.
+3. **Attachments** — Each file of an `attachment` context event is a read with
+   its own evidence, `native_transcript`/`harness_attached`/`recorded`, carrying
+   the attached text's bytes and fingerprint, no range and unknown truncation.
+4. **Boundaries** — Any other context event is a `context_reset`.
+5. **Not stored** — A `search` names where it looked, not the text it returned,
+   and v1 has no search observation, so it is counted. A path outside the
+   worktree, or the worktree itself, is counted too.
+
+A new praktor step, or a context event, takes the next logical step. An event's
+timestamp is its `returned_at`, else `called_at` or `at`. An undated event takes
+the last instant before it in its session, else the next one, else the rhei
+header's `started`. The model is the call's, else the header's.
+
+## 4. Coverage and completion
+
+`--complete` seals each whole session with unknown outcome after its
+`import_summary`, unless praktor holds events back as `pending` or calls the
+source `open`; EOF establishes nothing, and nothing is sealed without it. The
+summary is written only when sealing, so an unsealed session imports again as
+it grows. It counts praktor's `lines` as entries, the session's reads in the
+worktree, as unsupported praktor's unpaired calls and results, unsupported
+records, unattributed, unobserved and unrecognized commands plus the searches
+and outside paths not stored, and praktor's `failed` as failed. praktor names
+no subject for a command it cannot show ran, so a failed path never becomes a
+read, while a call whose status is `error` keeps the subjects it touched.
+
+A session praktor could not read, whose header carries the `unreadable` reason,
+imports nothing; its path is reported. An observation whose key the ledger or
+the stream already holds under another run is a copy: the first is kept and the
+copy counted as repeated, as praktor's identity rule says. Boundaries,
+summaries and completions belong to their run. Otherwise [§FS-ledger.1](requirements.md#1-import-and-persistence) holds:
+reimporting a stream adds nothing, and a changed one under a sealed run is
+rejected.
+
+The output, `skopos.import-praktor.v1`, gives inserted, duplicate and repeated
+counts; whether the stream ended, praktor's exit code and whether it was cut;
+each imported session's run, task, repository, worktree, revision and its source,
+whether it was whole and sealed, and its observation counts; and the unreadable
+and unattributed sessions with their paths and reasons.
 
 # FS-analysis: descriptive context profiles
 
@@ -168,13 +275,15 @@ are reported per run but are not used to infer causal effects.
 ### 2.1 Evidence selection
 
 `--evidence recorded`, the default, counts recorded tool-returned or
-model-submitted reads and excludes inferred and filesystem-only ones.
-`--evidence all` opts into every read, whatever its provenance: where agents
-read mostly through shell commands, recorded reads alone leave most samples out.
-An inferred read may name a file whose text the agent never received, and
-filesystem-only access returns nothing to it. The `evidence` field states what
-was counted; the default keeps its wording, and `all` says that inferred and
-filesystem-only reads were included. Neither choice changes run reports.
+model-submitted reads and excludes harness-attached, inferred and
+filesystem-only ones. `--evidence all` opts into every read, whatever its
+provenance: where agents read mostly through shell commands, recorded reads
+alone leave most samples out. An inferred read may name a file whose text the
+agent never received, filesystem-only access returns nothing to it, and a
+harness attaches its instruction files to nearly every sample, whatever the
+task. The `evidence` field states what was counted; the default keeps its
+wording, and `all` says that the other reads were included. Neither choice
+changes run reports.
 
 ## 3. Revision selection
 
