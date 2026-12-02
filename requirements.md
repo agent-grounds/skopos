@@ -80,8 +80,9 @@ FILE` accept the native formats below. `-` reads stdin. `reads RUN` emits
 recorded events; `files RUN` and `report RUN` produce a run report; `compare A B` returns both
 reports and descriptive differences. `status` lists stored runs and completion.
 `related PATH` and `graph` emit the associations defined below, `corpus`
-sums run reports across a repository's runs, and `preload` reports how widely
-and early sessions read each file. All successful
+sums run reports across a repository's runs, `preload` reports how widely
+and early sessions read each file, and `sections` joins reads to Grund
+sections. All successful
 commands emit one JSON object with a versioned `schema`. Errors go to stderr
 with nonzero exit. No command changes agent behavior or contacts a network.
 `split-candidates FILE` joins agent feedback to the ledger without changing it.
@@ -298,15 +299,16 @@ say what they included. No choice changes run reports.
 
 ## 3. Revision selection
 
-`graph`, `related`, `corpus`, and `preload` require exactly one of `--revision REV` and
-`--any-revision`; both or neither is an error. `--revision` counts only runs
-recorded at that historical revision, never a run of unknown revision.
-`--any-revision` pools completed runs of every revision, including unknown ones,
-for corpora captured without a revision. One path may name different content in
-different runs, so pooled associations and totals mix revisions: the output then
-sets `revision` to null and `revision_selection` to `mixed`, while an exact
-selection reports `exact`. Both list in `revisions` the distinct revision values
-counted, null meaning unknown; an empty selection lists none.
+`graph`, `related`, `corpus`, `preload`, and `sections` require exactly one of
+`--revision REV` and `--any-revision`; both or neither is an error. `--revision`
+counts only runs recorded at that historical revision, never a run of unknown
+revision. `--any-revision` pools completed runs of every revision, including
+unknown ones, for corpora captured without a revision. One path may name
+different content in different runs, so pooled associations and totals mix
+revisions: the output then sets `revision` to null and `revision_selection` to
+`mixed`, while an exact selection reports `exact`. Both list in `revisions` the
+distinct revision values counted, null meaning unknown; an empty selection lists
+none.
 
 ## 4. Corpus summaries
 
@@ -333,15 +335,15 @@ describe a workload, not an effect: runs differ in task, difficulty, and outcome
 
 ## 5. Agent selection
 
-`graph`, `related`, `corpus`, and `preload` take `--agent ID`, repeatable. Given, they
-count only the events of the agents named; without it, every agent's. An agent
-here is a role, so one selection compares the samples of one role across runs.
-A run's completion stays its own: a run sealed under one agent still counts the
-selected agent's events in it, and a partial run of an unselected agent is not
-counted as excluded. Import coverage sums the summaries the selected agents
-recorded. The output's `selected_agents` lists the IDs named, null when every
-agent counted. A selection that matches no event returns zero
-samples or runs, without inventing observations. [§FS-events.3](requirements.md#3-completion-and-coverage)
+`graph`, `related`, `corpus`, `preload`, and `sections` take `--agent ID`,
+repeatable. Given, they count only the events of the agents named; without it,
+every agent's. An agent here is a role, so one selection compares the samples of
+one role across runs. A run's completion stays its own: a run sealed under one
+agent still counts the selected agent's events in it, and a partial run of an
+unselected agent is not counted as excluded. Import coverage sums the summaries
+the selected agents recorded. The output's `selected_agents` lists the IDs
+named, null when every agent counted. A selection that matches no event returns
+zero samples or runs, without inventing observations. [§FS-events.3](requirements.md#3-completion-and-coverage)
 
 ## 6. Preload candidates
 
@@ -387,6 +389,42 @@ tasks, the last steps' minimum, median and maximum over the
 the minimum and the limit. Sort by samples descending, median first step
 ascending, then path; an optional positive `--limit N` keeps the first N.
 `--early`, `--min-samples` and `--limit` must be positive.
+
+## 7. Section joins
+
+`sections --repository REPO --map FILE --map-revision REV`, with the scope and
+evidence selection of `preload`, joins the reads of its samples to a Grund
+section map: the NDJSON `grund list --size=lines --format json` prints at
+revision REV, one record per declaration or section, with its `id`, `section`
+(null for the declaration itself), `path`, first `line` and `full_lines`. A
+record covers lines `line` through `line + full_lines - 1` of its path. Other
+fields are ignored except `full_bytes`, which is passed through. A record
+missing a field, with a zero line or line count, or repeating another's ID and
+section, refuses the map as a whole. [§RM-validation.2](docs/roadmap.md#2-ground-and-accounting-joins)
+
+A read covers its delivered range when it has one, else its requested range,
+whose open end runs to the end of the file; a read with neither covers the whole
+file and is `unranged`. A read overlaps a coordinate when it names the
+coordinate's path and their ranges intersect. Samples are those of `preload`
+([§FS-analysis.6](requirements.md#6-preload-candidates)). For each coordinate,
+report the samples with an overlapping counted read and their share of all
+samples, the overlapping reads and how many of them were unranged, and the first
+overlapping step's minimum, median and maximum, in the steps of `preload`.
+Coordinates nest, so a section's reads are also its declaration's, and counts do
+not add up across them. For the report, give the samples, the counted reads
+whose path the map names and those whose path it does not, the map revision, and
+`alignment`.
+
+The map's line numbers hold for the revision it was taken at. `alignment` is
+`exact` only when the revision selection names that revision; otherwise it is
+`approximate`, since a run at another or an unknown revision may have read
+lines the map has since moved. Skopos never resolves a coordinate against a
+live checkout, and a Grund reference recorded at capture is evidence of its
+own, not consulted here.
+
+`--min-samples N` (default 1) leaves out coordinates fewer samples read; 0
+lists every coordinate the map names, read or not. Sort by samples descending,
+then path, line, ID and section; a positive `--limit N` keeps the first N.
 
 # FS-feedback: agent-reported unused spans
 

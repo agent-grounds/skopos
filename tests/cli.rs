@@ -68,6 +68,31 @@ fn import_query_reimport_graph_and_compare_use_the_persistent_ledger() {
     assert_eq!(graph["distinct_tasks"], 1);
     assert_eq!(graph["edges"].as_array().unwrap().len(), 1);
     assert_eq!(graph["edges"][0]["target"], "src/lib.rs");
+    let map = dir.path().join("map.ndjson");
+    let record = r#"{"id":"FS-a","section":null,"path":"docs/spec.md","line":1,"full_lines":3}"#;
+    std::fs::write(&map, record).unwrap();
+    let sections = [
+        "sections",
+        "--repository",
+        "demo",
+        "--revision",
+        "demo-rev",
+        "--map",
+        map.to_str().unwrap(),
+    ];
+    let joined = success(invoke(
+        &db,
+        &[&sections[..], &["--map-revision", "demo-rev"]].concat(),
+    ));
+    assert_eq!(joined["schema"], "skopos.sections.v1");
+    assert_eq!(joined["alignment"], "exact");
+    // One lineage, whose two epochs graph counts apart.
+    assert_eq!(joined["samples"], 1);
+    assert_eq!(joined["coordinates"][0]["reads"], 3, "{joined}");
+    assert!(
+        !invoke(&db, &sections).status.success(),
+        "the map revision is required"
+    );
     let comparison = success(invoke(&db, &["compare", "demo", "demo"]));
     assert_eq!(comparison["known_returned_bytes_delta"], 0);
     assert_eq!(

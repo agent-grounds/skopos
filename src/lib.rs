@@ -12,6 +12,7 @@ pub mod praktor_import;
 pub mod praktor_map;
 pub mod preload;
 pub mod report;
+pub mod sections;
 pub mod selection;
 pub mod splits;
 pub mod store;
