@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use skopos::selection::{Agents, Evidence, Revisions, Scope};
 use skopos::{
     checkout, corpus, feedback, graph, parse_events, pi, praktor, praktor_import, praktor_map,
-    report, splits, store, validation,
+    preload, report, splits, store, validation,
 };
 use std::{
     collections::BTreeSet,
@@ -87,6 +87,23 @@ enum Command {
     Corpus {
         #[command(flatten)]
         scope: ScopeArgs,
+        /// Keep only the first N files (default: all).
+        #[arg(long)]
+        limit: Option<usize>,
+    },
+    /// How widely and early runs read each file: shared-prefix candidates, not savings.
+    Preload {
+        #[command(flatten)]
+        scope: ScopeArgs,
+        /// Which reads count, as for graph.
+        #[arg(long, value_enum, default_value_t = EvidenceArg::Recorded)]
+        evidence: EvidenceArg,
+        /// A first read at or before this logical step is early.
+        #[arg(long, default_value_t = 5)]
+        early: u64,
+        /// Leave out files fewer samples read.
+        #[arg(long, default_value_t = 2)]
+        min_samples: usize,
         /// Keep only the first N files (default: all).
         #[arg(long)]
         limit: Option<usize>,
@@ -298,6 +315,21 @@ fn execute(cli: Cli) -> Result<Value> {
         Command::Graph(selection) => serde_json::to_value(associations(&events, selection)?)?,
         Command::Corpus { scope, limit } => {
             serde_json::to_value(corpus::summarize(&events, &scope.scope(), limit)?)?
+        }
+        Command::Preload {
+            scope,
+            evidence,
+            early,
+            min_samples,
+            limit,
+        } => {
+            let options = preload::Options {
+                evidence: evidence.into(),
+                early,
+                min_samples,
+                limit,
+            };
+            serde_json::to_value(preload::report(&events, &scope.scope(), &options)?)?
         }
         // §FS-feedback.3: Feedback is a sidecar, never a mutation of sealed observations.
         Command::SplitCandidates {

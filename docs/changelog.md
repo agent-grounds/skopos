@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- New `preload` command (`skopos.preload.v1`): for each file, the samples that
+  read it and their share of every selected session, the first read's step
+  (minimum, median, maximum), how many first reads came by `--early N`, and the
+  bytes its reads returned. It takes the scope of `corpus` and the evidence of
+  `graph`; every session is a sample, including one that read nothing.
 - `graph` and `related` take `--evidence returned`: every tool return or model
   submission, recorded or inferred, without the harness-attached and
   filesystem-only reads `all` adds. An attachment sits in nearly every
