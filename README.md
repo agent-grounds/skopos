@@ -143,11 +143,12 @@ placement and churn, which a ledger does not hold. A `sections` join uses the
 map's line numbers, so runs at another or an unknown revision are `approximate`. [§FS-analysis.2.1](requirements.md#21-evidence-selection) [§FS-analysis.3](requirements.md#3-revision-selection) [§FS-analysis.4](requirements.md#4-corpus-summaries) [§FS-analysis.6](requirements.md#6-preload-candidates) [§FS-analysis.7](requirements.md#7-section-joins)
 
 Take the map at the revision the runs read, from the repository root, over
-every file that holds a declaration:
+every scanned file, stubs and indexes included:
 
 ```bash
-grund list --format json | jq -r .path | sort -u | while read -r f; do
-  grund cover "$f" --lines "1-$(awk 'END { print NR }' "$f")" --format json
+grund cover --format json | jq -r .path | while IFS= read -r f; do
+  n=$(awk 'END { print NR }' "$f"); [ "$n" -gt 0 ] || continue
+  grund cover "$f" --lines "1-$n" --format json || exit 1
 done > map.ndjson
 skopos sections --repository REPO --revision REV --map map.ndjson --map-revision REV
 ```

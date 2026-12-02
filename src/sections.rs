@@ -19,6 +19,7 @@ struct Record {
     owners: Vec<Owner>,
 }
 
+/// One run of lines a declaration owns; a nested declaration parts its parent's runs.
 #[derive(Deserialize)]
 struct Owner {
     declaration: String,
@@ -30,7 +31,7 @@ struct Owner {
 /// The lines one section owns itself, before any section nested under it.
 #[derive(Deserialize)]
 struct Run {
-    /// Present and null for the declaration's lead.
+    /// Present and null where no section owns the lines: the lead, front matter.
     #[serde(deserialize_with = "present")]
     section: Option<String>,
     start: u64,
@@ -75,7 +76,9 @@ pub struct Map {
 /// Read the whole map, refusing it on any bad record. §FS-analysis.7
 pub fn parse_map(input: impl BufRead) -> Result<Map> {
     let mut files = BTreeSet::new();
-    let mut extents: BTreeMap<(String, Option<String>), Vec<Extent>> = BTreeMap::new();
+    // Per declaration, the lines each of its sections owns itself, from every run of
+    // the declaration in every file; under no section, the declaration's own runs.
+    let mut owned: BTreeMap<String, BTreeMap<Option<String>, Vec<Extent>>> = BTreeMap::new();
     for (index, line) in input.lines().enumerate() {
         let line = line.context("reading the section map")?;
         if line.trim().is_empty() {
@@ -90,16 +93,15 @@ pub fn parse_map(input: impl BufRead) -> Result<Map> {
             at(),
             record.path
         );
-        let within = |start, end, outer: (u64, u64)| {
-            0 < start && start <= end && outer.0 <= start && end <= outer.1
-        };
         ensure!(
-            within(record.start, record.end, (1, u64::MAX)),
-            "{}: lines {}-{} are not a range",
+            record.start == 1 && record.start <= record.end,
+            "{}: lines {}-{} are not the whole file from line 1",
             at(),
             record.start,
             record.end
         );
+        let within =
+            |start, end, outer: (u64, u64)| start <= end && outer.0 <= start && end <= outer.1;
         for owner in &record.owners {
             ensure!(
                 within(owner.start, owner.end, (record.start, record.end)),
@@ -114,15 +116,10 @@ pub fn parse_map(input: impl BufRead) -> Result<Map> {
                 start,
                 end,
             };
-            extents
-                .entry((owner.declaration.clone(), None))
+            let runs = owned.entry(owner.declaration.clone()).or_default();
+            runs.entry(None)
                 .or_default()
                 .push(extent(owner.start, owner.end));
-            let named: BTreeSet<_> = owner
-                .sections
-                .iter()
-                .filter_map(|r| r.section.as_deref())
-                .collect();
             for run in &owner.sections {
                 ensure!(
                     within(run.start, run.end, (owner.start, owner.end)),
@@ -130,13 +127,8 @@ pub fn parse_map(input: impl BufRead) -> Result<Map> {
                     at(),
                     owner.declaration
                 );
-                // A section covers its own runs and those of the sections under it.
-                let Some(section) = &run.section else {
-                    continue;
-                };
-                for under in named.iter().filter(|under| nested(section, under)) {
-                    extents
-                        .entry((owner.declaration.clone(), Some(under.to_string())))
+                if let Some(section) = &run.section {
+                    runs.entry(Some(section.clone()))
                         .or_default()
                         .push(extent(run.start, run.end));
                 }
@@ -144,9 +136,17 @@ pub fn parse_map(input: impl BufRead) -> Result<Map> {
         }
     }
     ensure!(!files.is_empty(), "the section map names no file");
-    let coordinates = extents
-        .into_iter()
-        .map(|((id, section), mut extents)| {
+    let mut coordinates = Vec::new();
+    for (id, runs) in &owned {
+        for section in runs.keys() {
+            // A section covers its own runs and those of every section under it, in
+            // whichever run of the declaration a nested declaration left them.
+            let covered = runs.iter().filter(|(other, _)| match (section, other) {
+                (None, None) => true,
+                (Some(section), Some(other)) => nested(other, section),
+                _ => false,
+            });
+            let mut extents: Vec<Extent> = covered.flat_map(|(_, e)| e.iter().cloned()).collect();
             extents.sort();
             let mut merged: Vec<Extent> = Vec::new();
             for extent in extents {
@@ -160,13 +160,13 @@ pub fn parse_map(input: impl BufRead) -> Result<Map> {
                     _ => merged.push(extent),
                 }
             }
-            Coordinate {
-                id,
-                section,
+            coordinates.push(Coordinate {
+                id: id.clone(),
+                section: section.clone(),
                 extents: merged,
-            }
-        })
-        .collect();
+            });
+        }
+    }
     Ok(Map { files, coordinates })
 }
 
