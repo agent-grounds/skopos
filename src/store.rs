@@ -63,6 +63,16 @@ fn records(connection: &Connection) -> Result<Vec<Event>> {
 }
 
 pub fn import(path: &Path, incoming: &[Event]) -> Result<ImportResult> {
+    ingest(path, incoming, false).map(|(result, _)| result)
+}
+
+/// Like `import`, but an event whose ID another run already holds is a copy:
+/// the first is kept and the copy counted, as praktor's identities ask. §FS-praktor.4
+pub fn import_keeping_first(path: &Path, incoming: &[Event]) -> Result<(ImportResult, usize)> {
+    ingest(path, incoming, true)
+}
+
+fn ingest(path: &Path, incoming: &[Event], keep_first: bool) -> Result<(ImportResult, usize)> {
     for event in incoming {
         validation::event(event)?;
     }
@@ -79,9 +89,13 @@ pub fn import(path: &Path, incoming: &[Event]) -> Result<ImportResult> {
         .map(|event| (event.event_id.clone(), event.clone()))
         .collect();
     let mut added = Vec::new();
-    let mut duplicates = 0;
+    let (mut duplicates, mut repeated) = (0, 0);
     for event in incoming {
         if let Some(previous) = known.get(&event.event_id) {
+            if keep_first && previous.run_id != event.run_id {
+                repeated += 1;
+                continue;
+            }
             ensure!(previous == event, "conflicting event ID {}", event.event_id);
             duplicates += 1;
         } else {
@@ -106,11 +120,12 @@ pub fn import(path: &Path, incoming: &[Event]) -> Result<ImportResult> {
         )?;
     }
     tx.commit()?;
-    Ok(ImportResult {
+    let result = ImportResult {
         schema: "skopos.import.v1",
         inserted: added.len(),
         duplicates,
-    })
+    };
+    Ok((result, repeated))
 }
 
 pub fn load(path: &Path) -> Result<Vec<Event>> {

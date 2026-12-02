@@ -90,6 +90,8 @@ pub enum Method {
 #[serde(rename_all = "snake_case")]
 pub enum Exposure {
     ToolReturned,
+    /// Put into the context by the harness without a tool call. §FS-events.2
+    HarnessAttached,
     ModelSubmitted,
     FilesystemOnly,
 }

@@ -32,6 +32,8 @@ snapshot is safe and adds no duplicate events. [§FS-ledger.1](requirements.md#1
 - Transactional import of the closed `skopos.event.v1` JSONL contract.
 - A Pi v3 transcript adapter with explicit branch selection, tool-call/result
   pairing, conservative compaction boundaries, and coverage-gap counts.
+- `import-praktor`, which reads a [praktor](https://github.com/agent-grounds/praktor)
+  event stream and asks git for each session's repository and revision.
 - `reads`, `report` (also `files`), `compare`, and `status` commands.
 - `related` and `graph` reports: support, distinct-task support, conditional
   probability, Jaccard, lift, and next-step probability. Each names one
@@ -62,6 +64,21 @@ selects a particular branch; otherwise the last entry's ancestry is selected.
 Use a new run ID for a different snapshot. Omit `--complete` when the snapshot is
 partial; EOF does not establish completion. The importer never follows a parent
 session path or opens source files from the current checkout. [§FS-pi.1](requirements.md#1-tree-selection) [§FS-pi.3](requirements.md#3-import-attribution)
+
+## Import a praktor stream
+
+```bash
+praktor events --file SESSION.jsonl --json | cargo run -- import-praktor - --complete
+cargo run -- import-praktor events.jsonl --moved /old/root=/new/root
+```
+
+Each session is attributed by running git in its recorded directory: the origin
+remote's owner and name, the checkout's root, and the header's `commit`, else
+today's `HEAD`, which the output marks `checkout`. A stream of any version but 1
+is refused before the ledger is opened. Unreadable, cut, unattributed and open
+sessions are reported, and only a whole one praktor does not hold open is
+sealed. Searches are counted, not stored, and harness-attached files are a
+separate evidence that `--evidence recorded` leaves out. [§FS-praktor](requirements.md#fs-praktor-import-a-praktor-event-stream)
 
 For other runtimes, produce normalized [event JSONL](docs/events.md) and use
 `skopos import FILE` or `skopos import -`. Existing Rhei IDs can be preserved for

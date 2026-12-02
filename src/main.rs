@@ -4,12 +4,15 @@ use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
 use skopos::selection::{Evidence, Revisions};
-use skopos::{corpus, feedback, graph, parse_events, pi, report, splits, store, validation};
+use skopos::{
+    checkout, corpus, feedback, graph, parse_events, pi, praktor, praktor_import, praktor_map,
+    report, splits, store, validation,
+};
 use std::{
     collections::BTreeSet,
     fs::File,
     io::{self, BufRead, BufReader},
-    path::PathBuf,
+    path::{Path, PathBuf},
 };
 
 #[derive(Parser)]
@@ -43,6 +46,22 @@ enum Command {
         leaf: Option<String>,
         #[arg(long)]
         complete: bool,
+    },
+    /// Import a `praktor events` v1 stream (use - for stdin); git attributes each session.
+    ImportPraktor {
+        file: String,
+        /// Seal each whole session that praktor does not hold open.
+        #[arg(long)]
+        complete: bool,
+        /// Task ID for every session (default: rhei's task, else the root session).
+        #[arg(long)]
+        task: Option<String>,
+        /// Repository for every session (default: the origin remote's owner/name).
+        #[arg(long)]
+        repository: Option<String>,
+        /// A checkout recorded under FROM now lives under TO; repeatable.
+        #[arg(long, value_name = "FROM=TO")]
+        moved: Vec<String>,
     },
     /// Inspect recorded events and context boundaries for a run.
     Reads { run: String },
@@ -152,6 +171,31 @@ fn input(file: &str) -> Result<Box<dyn BufRead>> {
     }
 }
 
+/// Read and map the whole stream before the ledger is opened. §FS-praktor.1 §FS-praktor.4
+fn import_praktor(
+    db: &Path,
+    file: &str,
+    complete: bool,
+    task: Option<String>,
+    repository: Option<String>,
+    moved: &[String],
+) -> Result<Value> {
+    let stream = praktor::parse(input(file)?)?;
+    let mut resolver = checkout::Resolver::new(moved, repository)?;
+    let options = praktor_map::Options { task, complete };
+    let mapped = praktor_import::map(&stream, &mut resolver, &options)?;
+    let (stored, repeated) = store::import_keeping_first(db, &mapped.events)?;
+    let mut output = json!({"schema":"skopos.import-praktor.v1", "inserted":stored.inserted,
+        "duplicates":stored.duplicates, "repeated":repeated});
+    output.as_object_mut().expect("a JSON object").extend(
+        serde_json::to_value(&mapped)?
+            .as_object()
+            .cloned()
+            .unwrap_or_default(),
+    );
+    Ok(output)
+}
+
 fn execute(cli: Cli) -> Result<Value> {
     match cli.command {
         Command::Import { file } => {
@@ -179,6 +223,13 @@ fn execute(cli: Cli) -> Result<Value> {
             let events = pi::parse(input(&file)?, &options)?;
             return Ok(serde_json::to_value(store::import(&cli.db, &events)?)?);
         }
+        Command::ImportPraktor {
+            file,
+            complete,
+            task,
+            repository,
+            moved,
+        } => return import_praktor(&cli.db, &file, complete, task, repository, &moved),
         _ => {}
     }
     let events = store::load(&cli.db)?;
@@ -243,7 +294,9 @@ fn execute(cli: Cli) -> Result<Value> {
             min_tasks,
             limit,
         )?,
-        Command::Import { .. } | Command::ImportPi { .. } => unreachable!(),
+        Command::Import { .. } | Command::ImportPi { .. } | Command::ImportPraktor { .. } => {
+            unreachable!()
+        }
     })
 }
 

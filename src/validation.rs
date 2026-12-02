@@ -19,6 +19,42 @@ pub fn relative_path(path: &str) -> Result<()> {
     Ok(())
 }
 
+/// Absolute path components after a lexical `.`/`..` walk; `None` if relative or above `/`.
+pub(crate) fn lexical_absolute(path: &str) -> Option<Vec<&str>> {
+    if !path.starts_with('/') || path.contains('\\') {
+        return None;
+    }
+    let mut parts = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                parts.pop()?;
+            }
+            _ => parts.push(part),
+        }
+    }
+    Some(parts)
+}
+
+/// `path`, joined to `cwd` when relative, as a path relative to `cwd`; `None` when
+/// it lies outside `cwd` or is `cwd` itself. Lexical: no symlink is resolved. §FS-pi.2
+pub(crate) fn local_path(cwd: &str, path: &str) -> Option<String> {
+    let absolute = if path.starts_with('/') {
+        path.to_string()
+    } else {
+        format!("{cwd}/{path}")
+    };
+    let root = lexical_absolute(cwd)?;
+    let target = lexical_absolute(&absolute)?;
+    if !target.starts_with(&root) {
+        return None;
+    }
+    let relative = target[root.len()..].join("/");
+    relative_path(&relative).ok()?;
+    Some(relative)
+}
+
 fn nonempty(value: &str, name: &str) -> Result<()> {
     ensure!(!value.trim().is_empty(), "{name} must not be empty");
     ensure!(
@@ -110,6 +146,17 @@ fn validate_read(read: &Read) -> Result<()> {
         ensure!(
             p.confidence == Confidence::Inferred && p.exposure != Exposure::ModelSubmitted,
             "shell inference cannot establish model submission"
+        );
+    }
+    if p.exposure == Exposure::HarnessAttached {
+        ensure!(
+            matches!(p.method, Method::NativeTranscript | Method::Runtime)
+                && p.confidence == Confidence::Recorded,
+            "a harness attachment is recorded by a transcript or the runtime"
+        );
+        ensure!(
+            read.requested.is_none() && read.delivered.is_none(),
+            "a harness attachment names no line range"
         );
     }
     if p.exposure == Exposure::FilesystemOnly {

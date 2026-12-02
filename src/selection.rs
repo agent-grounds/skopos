@@ -1,6 +1,6 @@
 //! Explicit revision and evidence selections for views across runs. §FS-analysis.3
 
-use crate::event::Read;
+use crate::event::{Exposure, Read};
 
 /// Which revisions a view counts; pooling is never implicit. §FS-analysis.3
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,14 +42,16 @@ pub enum Evidence {
     /// Recorded tool returns or model submissions only.
     #[default]
     Recorded,
-    /// Every read, including inferred and filesystem-only ones.
+    /// Every read, including harness-attached, inferred and filesystem-only ones.
     All,
 }
 
 impl Evidence {
     pub fn admits(self, read: &Read) -> bool {
         match self {
-            Self::Recorded => read.recorded_exposure(),
+            Self::Recorded => {
+                read.recorded_exposure() && read.provenance.exposure != Exposure::HarnessAttached
+            }
             Self::All => true,
         }
     }
@@ -58,7 +60,9 @@ impl Evidence {
     pub fn describe(self) -> &'static str {
         match self {
             Self::Recorded => "recorded tool returns or model submissions; noncausal",
-            Self::All => "all reads, including inferred and filesystem-only; noncausal",
+            Self::All => {
+                "all reads, including harness-attached, inferred and filesystem-only; noncausal"
+            }
         }
     }
 }

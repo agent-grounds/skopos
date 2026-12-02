@@ -66,3 +66,11 @@ It hashes the UTF-8 bytes of a single returned text block, not the underlying
 source blob. A custom transformed response may therefore have a different
 fingerprint from its source. Unknown truncation and delivered ranges remain null.
 No local source file is opened to fill the gaps. [§FS-pi.2](../requirements.md#2-tool-results)
+
+The praktor adapter emits the same triple for a harness tool's read, and
+`shell_inference` / `tool_returned` / `inferred` for a read it recognized in a
+shell command. A file the harness put into context without a tool call, such as
+an instruction file it loaded, is `native_transcript` / `harness_attached` /
+`recorded`, with the attached text's bytes and fingerprint and no range. Its
+bytes and fingerprint are a tool read's only when praktor says they are that
+read's own text output. [§FS-praktor.3](../requirements.md#3-observations)
