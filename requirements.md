@@ -395,17 +395,22 @@ ascending, then path; an optional positive `--limit N` keeps the first N.
 `sections --repository REPO --map FILE --map-revision REV`, with the scope and
 evidence selection of `preload`, joins the reads of its samples to the lines
 Grund says each declaration and section owns at revision REV. The map is NDJSON:
-for each file, the record `grund cover FILE --lines 1-N --format json` prints, N
-the file's line count, with paths spelled from a configuration root at the
-repository root, by grund's default `--path-base project`. A record names its
-path and line range, and for each declaration owning lines in it, the
-declaration's first and last line and the runs of lines its lead and each of its
-sections own themselves. A declaration covers its lines; a section covers its
-own runs and those of every section nested under it, whose path continues its
-own after a dot. A declaration owning lines in several files, as one with a stub
-does, covers them all. A record that does not parse, a path that is not
-repository-relative, a file that repeats, a range that is empty or lies outside
-its record or declaration, or a map with no record refuses the map as a whole. [§RM-validation.2](docs/roadmap.md#2-ground-and-accounting-joins)
+for each scanned file, the record `grund cover FILE --lines 1-N --format json`
+prints, N the file's line count, with paths spelled from a configuration root at
+the repository root, by grund's default `--path-base project`. A record names its
+path and lines, and for each run of lines one declaration owns, the run's first
+and last line and the runs within it that each section owns itself, under no
+section where none does. A declaration covers all its runs, in every file, as
+one with a stub does; a nested declaration's lines are its own, not its
+parent's. A section covers its own runs and those of every section of its
+declaration nested under it, whose path continues its own after a dot, in
+whichever run of the declaration they lie, which matches Grund's section bodies
+under `heading_depth = "must"`. A record that does not parse, a path that is not
+repository-relative, a file that repeats, lines that do not start at line 1, a
+run that is empty or lies outside its record or owner, or a map with no record
+refuses the map as a whole. In a Grund workspace, `cover --lines` spells paths
+from the member's root and IDs without its alias, so a map is taken one member
+at a time with each record's path respelled from the repository root. [§RM-validation.2](docs/roadmap.md#2-ground-and-accounting-joins)
 
 A read covers its delivered range when it has one, else its requested range,
 whose open end runs to the end of the file, so a truncated read may count lines

@@ -1,21 +1,11 @@
 //! Read ranges joined to the lines Grund says each coordinate owns. §FS-analysis.7
 mod common;
 
+use common::sections::{MAP, SPEC};
 use common::*;
 use skopos::event::*;
-use skopos::sections::{self, Extent, Options};
+use skopos::sections::{self, Options};
 use skopos::selection::{Evidence, Revisions, Scope};
-
-// `grund cover FILE --lines 1-N --format json` (grund 0.23.0) over a project whose
-// requirements.md has a title line, blank lines, a lead, sections 1, 1.1 and 2, and a
-// heading-only FS-b at line 21; src/lib.rs holds AR-x in a doc comment at lines 3-6,
-// docs/architecture/x.md a stub of it, and the kind's index owns no lines of its own.
-const MAP: &str = r#"{"path":"requirements.md","start":1,"end":21,"owners":[{"declaration":"FS-a","start":3,"end":20,"sections":[{"section":null,"start":3,"end":8},{"section":"1","start":9,"end":12},{"section":"1.1","start":13,"end":16},{"section":"2","start":17,"end":20}]},{"declaration":"FS-b","start":21,"end":21,"sections":[{"section":null,"start":21,"end":21}]}]}
-{"path":"src/lib.rs","start":1,"end":7,"owners":[{"declaration":"AR-x","start":3,"end":6,"sections":[{"section":null,"start":3,"end":6}]}]}
-
-{"path":"docs/architecture/x.md","start":1,"end":1,"owners":[{"declaration":"AR-x","start":1,"end":1,"sections":[{"section":null,"start":1,"end":1}]}]}
-{"path":"docs/architecture/README.md","start":1,"end":3,"owners":[]}
-"#;
 
 fn ranged(
     mut event: Event,
@@ -29,8 +19,6 @@ fn ranged(
     read.delivered = delivered.map(|(start, end)| LineRange { start, end });
     event
 }
-
-const SPEC: &str = "requirements.md";
 
 fn fixture() -> Vec<Event> {
     let shell = |event| inferred(event, Method::ShellInference, Exposure::ToolReturned);
@@ -72,55 +60,6 @@ fn options(evidence: Evidence, min_samples: usize) -> Options {
 
 fn exact() -> Scope {
     Scope::new("demo", Revisions::Exact("revision-1".into()))
-}
-
-fn extent(path: &str, start: u64, end: u64) -> Extent {
-    Extent {
-        path: path.into(),
-        start,
-        end,
-    }
-}
-
-#[test]
-fn a_section_covers_its_own_runs_and_those_nested_under_it() {
-    let map = sections::parse_map(MAP.as_bytes()).unwrap();
-    assert_eq!(map.files.len(), 4);
-    let extents = |id: &str, section: Option<&str>| {
-        let found = map
-            .coordinates
-            .iter()
-            .find(|c| c.id == id && c.section.as_deref() == section);
-        found.unwrap().extents.clone()
-    };
-    assert_eq!(extents("FS-a", None), [extent(SPEC, 3, 20)]);
-    assert_eq!(extents("FS-a", Some("1")), [extent(SPEC, 9, 16)]);
-    assert_eq!(extents("FS-a", Some("1.1")), [extent(SPEC, 13, 16)]);
-    assert_eq!(
-        extents("FS-b", None),
-        [extent(SPEC, 21, 21)],
-        "a heading alone"
-    );
-    assert_eq!(
-        extents("AR-x", None),
-        [
-            extent("docs/architecture/x.md", 1, 1),
-            extent("src/lib.rs", 3, 6)
-        ],
-        "a declaration with a stub owns lines in both files"
-    );
-    assert_eq!(map.coordinates.len(), 6);
-    let prefix = r#"{"path":"a.md","start":1,"end":9,"owners":[{"declaration":"FS-c","start":1,"end":9,"sections":[{"section":null,"start":1,"end":1},{"section":"1","start":2,"end":5},{"section":"10","start":6,"end":9}]}]}"#;
-    let map = sections::parse_map(prefix.as_bytes()).unwrap();
-    let one = map
-        .coordinates
-        .iter()
-        .find(|c| c.section.as_deref() == Some("1"));
-    assert_eq!(
-        one.unwrap().extents,
-        [extent("a.md", 2, 5)],
-        "10 is not under 1"
-    );
 }
 
 #[test]
@@ -216,66 +155,6 @@ fn evidence_min_samples_and_alignment_are_explicit() {
         ..options(Evidence::All, 1)
     };
     assert!(sections::join(&events, &map, &exact(), &zero).is_err());
-}
-
-#[test]
-fn a_bad_record_refuses_the_whole_map() {
-    let record = |path: &str, range: &str, owner: &str, run: &str| {
-        format!(
-            r#"{{"path":"{path}","start":{range},"owners":[{{"declaration":"FS-z","start":{owner},"sections":[{run}]}}]}}"#
-        )
-    };
-    let good_run = r#"{"section":null,"start":2,"end":3}"#;
-    for (bad, message) in [
-        (
-            record(
-                "z.md",
-                r#"1,"end":4"#,
-                r#"2,"end":3"#,
-                r#"{"start":2,"end":3}"#,
-            ),
-            "section",
-        ),
-        (
-            record("../z.md", r#"1,"end":4"#, r#"2,"end":3"#, good_run),
-            "relative",
-        ),
-        (
-            record("/z.md", r#"1,"end":4"#, r#"2,"end":3"#, good_run),
-            "relative",
-        ),
-        (
-            record("requirements.md", r#"1,"end":4"#, r#"2,"end":3"#, good_run),
-            "repeats",
-        ),
-        (
-            record("z.md", r#"0,"end":4"#, r#"2,"end":3"#, good_run),
-            "not a range",
-        ),
-        (
-            record("z.md", r#"4,"end":1"#, r#"2,"end":3"#, good_run),
-            "not a range",
-        ),
-        (
-            record("z.md", r#"1,"end":2"#, r#"2,"end":3"#, good_run),
-            "outside",
-        ),
-        (
-            record(
-                "z.md",
-                r#"1,"end":4"#,
-                r#"2,"end":3"#,
-                r#"{"section":null,"start":1,"end":3}"#,
-            ),
-            "outside",
-        ),
-        ("not json".to_string(), "line 6"),
-    ] {
-        let error = sections::parse_map(format!("{MAP}{bad}\n").as_bytes()).unwrap_err();
-        assert!(format!("{error:#}").contains(message), "{bad}: {error:#}");
-    }
-    let empty = sections::parse_map("\n".as_bytes()).unwrap_err();
-    assert!(format!("{empty:#}").contains("no file"));
 }
 
 #[test]

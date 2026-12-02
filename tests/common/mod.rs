@@ -2,6 +2,7 @@
 #![allow(dead_code)]
 
 pub mod praktor;
+pub mod sections;
 
 use skopos::event::*;
 

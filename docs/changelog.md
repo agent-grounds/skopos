@@ -4,7 +4,7 @@
 
 - New `sections` command (`skopos.sections.v1`): joins read line ranges to the
   lines each Grund declaration and section owns at `--map-revision`, from the
-  NDJSON of `grund cover FILE --lines 1-N --format json` per file. Per
+  NDJSON of `grund cover FILE --lines 1-N --format json` per scanned file. Per
   coordinate, the samples and reads whose delivered or requested range
   overlaps it, unranged reads counted as the whole file. `alignment` is
   `exact` only when `--revision` names the map's revision.
