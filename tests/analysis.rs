@@ -163,6 +163,51 @@ fn empty_graph_and_overflow_are_explicit() {
 }
 
 #[test]
+fn returned_evidence_counts_shell_reads_but_not_attachments() {
+    let attached = |mut event: Event| {
+        let EventData::Read(data) = &mut event.data else {
+            unreachable!()
+        };
+        data.provenance.exposure = Exposure::HarnessAttached;
+        event
+    };
+    let shell = |event| inferred(event, Method::ShellInference, Exposure::ToolReturned);
+    let mut events = complete(vec![
+        attached(read("one", 1, "rules.md")),
+        read("one", 2, "a"),
+        shell(read("one", 3, "b")),
+    ]);
+    events.extend(complete(vec![
+        attached(read("two", 1, "rules.md")),
+        shell(read("two", 2, "a")),
+        shell(read("two", 3, "b")),
+    ]));
+    // A context that read nothing but its instructions.
+    events.extend(complete(vec![attached(read("idle", 1, "rules.md"))]));
+    events.extend(complete(vec![
+        attached(read("other", 1, "rules.md")),
+        read("other", 2, "c"),
+    ]));
+    skopos::validation::history(&events).unwrap();
+    let lift = |graph: &graph::Graph| {
+        let edge = graph
+            .edges
+            .iter()
+            .find(|e| e.source == "a" && e.target == "b");
+        edge.map(|e| (e.support, e.lift))
+    };
+    let returned = graph::build(&events, &exact(), Evidence::Returned, 1).unwrap();
+    assert_eq!(returned.samples, 3, "the idle context is not a sample");
+    assert!(returned.edges.iter().all(|e| e.source != "rules.md"));
+    assert_eq!(lift(&returned), Some((2, 1.5)));
+    assert!(returned.evidence.contains("recorded or inferred"));
+    let all = graph::build(&events, &exact(), Evidence::All, 1).unwrap();
+    assert_eq!((all.samples, lift(&all)), (4, Some((2, 2.0))));
+    let recorded = graph::build(&events, &exact(), Evidence::Recorded, 1).unwrap();
+    assert_eq!((recorded.samples, lift(&recorded)), (2, None));
+}
+
+#[test]
 fn inferred_evidence_and_pooled_revisions_are_explicit_opt_ins() {
     let mut events = complete(vec![read("one", 1, "a"), read("one", 2, "b")]);
     events.extend(complete(vec![

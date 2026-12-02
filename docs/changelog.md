@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `graph` and `related` take `--evidence returned`: every tool return or model
+  submission, recorded or inferred, without the harness attachments `all` adds.
+  An attachment sits in nearly every sample, so under `all` it adds samples
+  that read nothing else and inflates every lift.
 - `import-praktor` takes `--agent ID`, which names every session's agent in
   place of the harness, such as the Rhei state that started it. `graph`,
   `related` and `corpus` take `--agent ID`, repeatable, to count only those

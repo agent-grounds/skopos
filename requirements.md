@@ -286,9 +286,13 @@ provenance: where agents read mostly through shell commands, recorded reads
 alone leave most samples out. An inferred read may name a file whose text the
 agent never received, filesystem-only access returns nothing to it, and a
 harness attaches its instruction files to nearly every sample, whatever the
-task. The `evidence` field states what was counted; the default keeps its
-wording, and `all` says that the other reads were included. Neither choice
-changes run reports.
+task. `--evidence returned` counts what a tool returned or the model was
+submitted, recorded or inferred, and excludes harness-attached and
+filesystem-only reads. It keeps the shell reads `all` adds and leaves out the
+attachments, whose lift is near 1 and which make a sample of a context that
+read nothing else, so that every lift's sample count grows. The `evidence`
+field states what was counted; the default keeps its wording, and the others
+say what they included. No choice changes run reports.
 
 ## 3. Revision selection
 

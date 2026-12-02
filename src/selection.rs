@@ -95,6 +95,8 @@ pub enum Evidence {
     /// Recorded tool returns or model submissions only.
     #[default]
     Recorded,
+    /// Tool returns or model submissions, recorded or inferred; no attachments.
+    Returned,
     /// Every read, including harness-attached, inferred and filesystem-only ones.
     All,
 }
@@ -105,6 +107,11 @@ impl Evidence {
             Self::Recorded => {
                 read.recorded_exposure() && read.provenance.exposure != Exposure::HarnessAttached
             }
+            // Shell reads count; instruction files the harness attaches do not.
+            Self::Returned => matches!(
+                read.provenance.exposure,
+                Exposure::ToolReturned | Exposure::ModelSubmitted
+            ),
             Self::All => true,
         }
     }
@@ -113,6 +120,10 @@ impl Evidence {
     pub fn describe(self) -> &'static str {
         match self {
             Self::Recorded => "recorded tool returns or model submissions; noncausal",
+            Self::Returned => {
+                "tool returns or model submissions, recorded or inferred; excludes \
+                 harness-attached and filesystem-only; noncausal"
+            }
             Self::All => {
                 "all reads, including harness-attached, inferred and filesystem-only; noncausal"
             }
