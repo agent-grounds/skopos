@@ -2,7 +2,7 @@
 mod common;
 
 use common::*;
-use skopos::selection::Revisions;
+use skopos::selection::{Agents, Revisions, Scope};
 use skopos::{corpus, event::*, report};
 use std::collections::BTreeMap;
 
@@ -84,7 +84,7 @@ fn summed_reports(events: &[Event], runs: &[&str]) -> Sums {
 fn exact_revision_sums_run_reports_and_excludes_partial_runs() {
     let events = fixture();
     let exact = Revisions::Exact("revision-1".into());
-    let result = corpus::summarize(&events, "demo", &exact, None).unwrap();
+    let result = corpus::summarize(&events, &Scope::new("demo", exact), None).unwrap();
     assert_eq!(result.schema, "skopos.corpus.v1");
     assert_eq!(
         (result.revision.as_deref(), result.revision_selection),
@@ -127,7 +127,7 @@ fn exact_revision_sums_run_reports_and_excludes_partial_runs() {
 #[test]
 fn pooled_revisions_say_they_mix_and_limit_keeps_the_count() {
     let events = fixture();
-    let result = corpus::summarize(&events, "demo", &Revisions::Any, Some(1)).unwrap();
+    let result = corpus::summarize(&events, &Scope::new("demo", Revisions::Any), Some(1)).unwrap();
     assert_eq!(
         (result.revision, result.revision_selection),
         (None, "mixed")
@@ -158,12 +158,44 @@ fn pooled_revisions_say_they_mix_and_limit_keeps_the_count() {
         .map(|a| (a.agent_id.as_str(), a.runs, a.totals.reads))
         .collect();
     assert_eq!(agents, [("agent", 3, 6), ("reviewer", 1, 1)]);
-    let elsewhere = corpus::summarize(&events, "other", &Revisions::Any, None).unwrap();
+    let elsewhere = corpus::summarize(&events, &Scope::new("other", Revisions::Any), None).unwrap();
     assert_eq!((elsewhere.runs, elsewhere.totals.reads), (1, 1));
-    let absent = corpus::summarize(&events, "absent", &Revisions::Any, None).unwrap();
+    let absent = corpus::summarize(&events, &Scope::new("absent", Revisions::Any), None).unwrap();
     assert_eq!(
         (absent.runs, absent.files.len(), absent.revisions.len()),
         (0, 0, 0)
     );
-    assert!(corpus::summarize(&events, "demo", &Revisions::Any, Some(0)).is_err());
+    assert!(corpus::summarize(&events, &Scope::new("demo", Revisions::Any), Some(0)).is_err());
+}
+
+#[test]
+fn an_agent_selection_sums_only_that_agents_events() {
+    let events = fixture();
+    let only = |agent: &str| {
+        Scope::new("demo", Revisions::Any).with_agents(Agents::new([agent.to_string()]))
+    };
+    let reviewer = corpus::summarize(&events, &only("reviewer"), None).unwrap();
+    assert_eq!(
+        reviewer.selected_agents,
+        Some(["reviewer".to_string()].into())
+    );
+    assert_eq!(
+        (
+            reviewer.runs,
+            reviewer.excluded_incomplete_runs,
+            reviewer.totals.reads
+        ),
+        (1, 0, 1),
+        "the other agent's partial run is not this selection's"
+    );
+    let agents: Vec<_> = reviewer
+        .agents
+        .iter()
+        .map(|a| a.agent_id.as_str())
+        .collect();
+    assert_eq!(agents, ["reviewer"]);
+    let every = corpus::summarize(&events, &Scope::new("demo", Revisions::Any), None).unwrap();
+    assert_eq!(every.selected_agents, None);
+    let nobody = corpus::summarize(&events, &only("nobody"), None).unwrap();
+    assert_eq!((nobody.runs, nobody.files.len()), (0, 0));
 }

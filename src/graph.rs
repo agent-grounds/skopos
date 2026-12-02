@@ -1,7 +1,7 @@
 //! Empirical associations over separate context samples. §FS-analysis.2
 
 use crate::event::*;
-use crate::selection::{Evidence, Revisions};
+use crate::selection::{Evidence, Scope};
 use anyhow::{Result, ensure};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -29,6 +29,8 @@ pub struct Graph {
     pub revision: Option<String>,
     pub revision_selection: &'static str,
     pub revisions: BTreeSet<Option<String>>,
+    /// Null when every agent counted. §FS-analysis.5
+    pub selected_agents: Option<BTreeSet<String>>,
     pub sample_unit: &'static str,
     pub evidence: &'static str,
     pub samples: usize,
@@ -53,8 +55,7 @@ struct Pair {
 
 pub fn build(
     events: &[Event],
-    repository: &str,
-    revisions: &Revisions,
+    scope: &Scope,
     evidence: Evidence,
     min_support: usize,
 ) -> Result<Graph> {
@@ -66,10 +67,7 @@ pub fn build(
     let mut samples: BTreeMap<Episode, Sample> = BTreeMap::new();
     let mut counted_revisions = BTreeSet::new();
     for event in events {
-        if event.repository != repository
-            || !revisions.admits(event.revision.as_deref())
-            || !completed.contains(event.run_id.as_str())
-        {
+        if !scope.admits(event) || !completed.contains(event.run_id.as_str()) {
             continue;
         }
         let EventData::Read(read) = &event.data else {
@@ -152,10 +150,11 @@ pub fn build(
     });
     Ok(Graph {
         schema: "skopos.graph.v1",
-        repository: repository.to_string(),
-        revision: revisions.revision(),
-        revision_selection: revisions.selection(),
+        repository: scope.repository.clone(),
+        revision: scope.revisions.revision(),
+        revision_selection: scope.revisions.selection(),
         revisions: counted_revisions,
+        selected_agents: scope.agents.selected(),
         sample_unit: "run/agent/session/model/epoch",
         evidence: evidence.describe(),
         samples: samples.len(),

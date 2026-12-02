@@ -3,7 +3,7 @@
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use serde_json::{Value, json};
-use skopos::selection::{Evidence, Revisions};
+use skopos::selection::{Agents, Evidence, Revisions, Scope};
 use skopos::{
     checkout, corpus, feedback, graph, parse_events, pi, praktor, praktor_import, praktor_map,
     report, splits, store, validation,
@@ -62,6 +62,9 @@ enum Command {
         /// A checkout recorded under FROM now lives under TO; repeatable.
         #[arg(long, value_name = "FROM=TO")]
         moved: Vec<String>,
+        /// Agent ID for every session, such as the role it played (default: the harness).
+        #[arg(long)]
+        agent: Option<String>,
     },
     /// Inspect recorded events and context boundaries for a run.
     Reads { run: String },
@@ -82,10 +85,8 @@ enum Command {
     Graph(Selection),
     /// Sum run reports per file and per agent across a repository's completed runs.
     Corpus {
-        #[arg(long)]
-        repository: String,
         #[command(flatten)]
-        revisions: RevisionArgs,
+        scope: ScopeArgs,
         /// Keep only the first N files (default: all).
         #[arg(long)]
         limit: Option<usize>,
@@ -106,15 +107,32 @@ enum Command {
 
 #[derive(Args)]
 struct Selection {
-    #[arg(long)]
-    repository: String,
     #[command(flatten)]
-    revisions: RevisionArgs,
+    scope: ScopeArgs,
     /// Which reads count: recorded tool returns, or all reads including inferred ones.
     #[arg(long, value_enum, default_value_t = EvidenceArg::Recorded)]
     evidence: EvidenceArg,
     #[arg(long, default_value_t = 2)]
     min_support: usize,
+}
+
+/// One repository, exactly one revision selection, and any agents. §FS-analysis.3 §FS-analysis.5
+#[derive(Args)]
+struct ScopeArgs {
+    #[arg(long)]
+    repository: String,
+    #[command(flatten)]
+    revisions: RevisionArgs,
+    /// Count only this agent's events; repeatable (default: every agent).
+    #[arg(long = "agent", value_name = "ID")]
+    agents: Vec<String>,
+}
+
+impl ScopeArgs {
+    fn scope(self) -> Scope {
+        Scope::new(self.repository, self.revisions.selection())
+            .with_agents(Agents::new(self.agents))
+    }
 }
 
 /// Exactly one revision selection; pooling is never implicit. §FS-analysis.3
@@ -154,8 +172,7 @@ impl From<EvidenceArg> for Evidence {
 fn associations(events: &[skopos::event::Event], selection: Selection) -> Result<graph::Graph> {
     graph::build(
         events,
-        &selection.repository,
-        &selection.revisions.selection(),
+        &selection.scope.scope(),
         selection.evidence.into(),
         selection.min_support,
     )
@@ -178,11 +195,16 @@ fn import_praktor(
     complete: bool,
     task: Option<String>,
     repository: Option<String>,
+    agent: Option<String>,
     moved: &[String],
 ) -> Result<Value> {
     let stream = praktor::parse(input(file)?)?;
     let mut resolver = checkout::Resolver::new(moved, repository)?;
-    let options = praktor_map::Options { task, complete };
+    let options = praktor_map::Options {
+        task,
+        agent,
+        complete,
+    };
     let mapped = praktor_import::map(&stream, &mut resolver, &options)?;
     let (stored, repeated) = store::import_keeping_first(db, &mapped.events)?;
     let mut output = json!({"schema":"skopos.import-praktor.v1", "inserted":stored.inserted,
@@ -229,7 +251,8 @@ fn execute(cli: Cli) -> Result<Value> {
             task,
             repository,
             moved,
-        } => return import_praktor(&cli.db, &file, complete, task, repository, &moved),
+            agent,
+        } => return import_praktor(&cli.db, &file, complete, task, repository, agent, &moved),
         _ => {}
     }
     let events = store::load(&cli.db)?;
@@ -269,16 +292,9 @@ fn execute(cli: Cli) -> Result<Value> {
             serde_json::to_value(result)?
         }
         Command::Graph(selection) => serde_json::to_value(associations(&events, selection)?)?,
-        Command::Corpus {
-            repository,
-            revisions,
-            limit,
-        } => serde_json::to_value(corpus::summarize(
-            &events,
-            &repository,
-            &revisions.selection(),
-            limit,
-        )?)?,
+        Command::Corpus { scope, limit } => {
+            serde_json::to_value(corpus::summarize(&events, &scope.scope(), limit)?)?
+        }
         // §FS-feedback.3: Feedback is a sidecar, never a mutation of sealed observations.
         Command::SplitCandidates {
             file,

@@ -2,11 +2,11 @@
 mod common;
 
 use common::*;
-use skopos::selection::{Evidence, Revisions};
+use skopos::selection::{Agents, Evidence, Revisions, Scope};
 use skopos::{event::*, graph, report};
 
-fn exact() -> Revisions {
-    Revisions::Exact("revision-1".into())
+fn exact() -> Scope {
+    Scope::new("demo", Revisions::Exact("revision-1".into()))
 }
 
 #[test]
@@ -83,7 +83,7 @@ fn graph_matches_known_probabilities_and_excludes_partial_other_revisions_and_in
     data.provenance.confidence = Confidence::Inferred;
     data.provenance.method = Method::ShellInference;
     events.extend(complete(vec![inferred]));
-    let graph = graph::build(&events, "demo", &exact(), Evidence::Recorded, 2).unwrap();
+    let graph = graph::build(&events, &exact(), Evidence::Recorded, 2).unwrap();
     assert_eq!(graph.samples, 4);
     assert_eq!(graph.distinct_tasks, 4);
     let edge = graph
@@ -105,23 +105,55 @@ fn siblings_never_create_pairs_and_same_batch_has_no_direction() {
     child.event_id = "child".into();
     child.agent_id = "child".into();
     let events = complete(vec![read("one", 1, "a"), child]);
-    let result = graph::build(&events, "demo", &exact(), Evidence::Recorded, 1).unwrap();
+    let result = graph::build(&events, &exact(), Evidence::Recorded, 1).unwrap();
     assert_eq!(result.samples, 2);
     assert!(result.edges.is_empty());
     let mut parallel = read("two", 2, "b");
     parallel.step = 1;
     let events = complete(vec![read("two", 1, "a"), parallel]);
-    let result = graph::build(&events, "demo", &exact(), Evidence::Recorded, 1).unwrap();
+    let result = graph::build(&events, &exact(), Evidence::Recorded, 1).unwrap();
     assert_eq!(result.edges.len(), 2);
     assert!(result.edges.iter().all(|e| e.next_step_support == 0));
 }
 
 #[test]
+fn an_agent_selection_counts_only_that_agents_samples() {
+    let mut events = vec![read("one", 1, "a"), read("one", 2, "c")];
+    for (sequence, path) in [(3, "b"), (4, "c")] {
+        let mut child = read("one", sequence, path);
+        child.event_id = format!("child:{sequence}");
+        child.agent_id = "child".into();
+        events.push(child);
+    }
+    // The run ends under the child agent; the parent's samples still count.
+    let events = complete(events);
+    skopos::validation::history(&events).unwrap();
+    let only = |agent: &str| exact().with_agents(Agents::new([agent.to_string()]));
+    let every = graph::build(&events, &exact(), Evidence::Recorded, 1).unwrap();
+    assert_eq!(
+        (every.samples, every.edges.len(), every.selected_agents),
+        (2, 4, None)
+    );
+    let parent = graph::build(&events, &only("agent"), Evidence::Recorded, 1).unwrap();
+    let pairs: Vec<_> = parent
+        .edges
+        .iter()
+        .map(|e| (e.source.as_str(), e.target.as_str()))
+        .collect();
+    assert_eq!((parent.samples, pairs), (1, vec![("a", "c"), ("c", "a")]));
+    assert_eq!(parent.selected_agents, Some(["agent".to_string()].into()));
+    let child = graph::build(&events, &only("child"), Evidence::Recorded, 1).unwrap();
+    assert_eq!((child.samples, child.edges[0].source.as_str()), (1, "b"));
+    let nobody = graph::build(&events, &only("nobody"), Evidence::Recorded, 1).unwrap();
+    assert!(nobody.samples == 0 && nobody.edges.is_empty());
+}
+
+#[test]
 fn empty_graph_and_overflow_are_explicit() {
-    let graph = graph::build(&[], "demo", &exact(), Evidence::Recorded, 1).unwrap();
+    let graph = graph::build(&[], &exact(), Evidence::Recorded, 1).unwrap();
     assert_eq!(graph.samples, 0);
     assert!(graph.edges.is_empty());
-    assert!(graph::build(&[], "demo", &exact(), Evidence::Recorded, 0).is_err());
+    assert!(graph::build(&[], &exact(), Evidence::Recorded, 0).is_err());
     let mut large = read("one", 1, "a");
     let EventData::Read(data) = &mut large.data else {
         unreachable!()
@@ -162,7 +194,7 @@ fn inferred_evidence_and_pooled_revisions_are_explicit_opt_ins() {
     events.extend(unknown.into_iter().chain(later));
     skopos::validation::history(&events).unwrap();
 
-    let recorded = graph::build(&events, "demo", &exact(), Evidence::Recorded, 1).unwrap();
+    let recorded = graph::build(&events, &exact(), Evidence::Recorded, 1).unwrap();
     assert_eq!(recorded.samples, 2);
     assert_eq!(
         recorded.evidence,
@@ -171,7 +203,7 @@ fn inferred_evidence_and_pooled_revisions_are_explicit_opt_ins() {
     assert_eq!(recorded.revision.as_deref(), Some("revision-1"));
     assert_eq!(recorded.revision_selection, "exact");
 
-    let all = graph::build(&events, "demo", &exact(), Evidence::All, 1).unwrap();
+    let all = graph::build(&events, &exact(), Evidence::All, 1).unwrap();
     assert_eq!(all.samples, 3);
     assert!(all.evidence.contains("inferred and filesystem-only"));
     let edge = all
@@ -181,7 +213,13 @@ fn inferred_evidence_and_pooled_revisions_are_explicit_opt_ins() {
         .unwrap();
     assert_eq!((edge.support, edge.next_step_support), (3, 3));
 
-    let pooled = graph::build(&events, "demo", &Revisions::Any, Evidence::Recorded, 1).unwrap();
+    let pooled = graph::build(
+        &events,
+        &Scope::new("demo", Revisions::Any),
+        Evidence::Recorded,
+        1,
+    )
+    .unwrap();
     assert_eq!(pooled.samples, 4);
     assert_eq!(
         (pooled.revision, pooled.revision_selection),
@@ -193,7 +231,7 @@ fn inferred_evidence_and_pooled_revisions_are_explicit_opt_ins() {
     );
 
     let absent = Revisions::Exact("absent".into());
-    let empty = graph::build(&events, "demo", &absent, Evidence::All, 1).unwrap();
+    let empty = graph::build(&events, &Scope::new("demo", absent), Evidence::All, 1).unwrap();
     assert_eq!(empty.samples, 0);
     assert!(empty.revisions.is_empty() && empty.edges.is_empty());
 }

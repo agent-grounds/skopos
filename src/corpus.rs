@@ -2,7 +2,7 @@
 
 use crate::event::*;
 use crate::report::{Rereads, Totals};
-use crate::selection::Revisions;
+use crate::selection::Scope;
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -30,6 +30,8 @@ pub struct Corpus {
     pub revision: Option<String>,
     pub revision_selection: &'static str,
     pub revisions: BTreeSet<Option<String>>,
+    /// Null when every agent counted. §FS-analysis.5
+    pub selected_agents: Option<BTreeSet<String>>,
     pub interpretation: &'static str,
     pub runs: usize,
     pub excluded_incomplete_runs: usize,
@@ -66,12 +68,7 @@ fn add_coverage(sum: &mut Coverage, more: &Coverage) -> Result<()> {
     Ok(())
 }
 
-pub fn summarize(
-    events: &[Event],
-    repository: &str,
-    revisions: &Revisions,
-    limit: Option<usize>,
-) -> Result<Corpus> {
+pub fn summarize(events: &[Event], scope: &Scope, limit: Option<usize>) -> Result<Corpus> {
     ensure!(limit != Some(0), "limit must be positive");
     let completed: BTreeSet<_> = events
         .iter()
@@ -87,7 +84,8 @@ pub fn summarize(
     let mut agents: BTreeMap<&str, Support> = BTreeMap::new();
     let mut rereads = Rereads::default();
     for event in events {
-        if event.repository != repository || !revisions.admits(event.revision.as_deref()) {
+        // An unselected agent's events leave its run's completion as it is. §FS-analysis.5
+        if !scope.admits(event) {
             continue;
         }
         // A partial run may return under a new ID as a changed snapshot. §FS-analysis.4
@@ -154,10 +152,11 @@ pub fn summarize(
     });
     Ok(Corpus {
         schema: "skopos.corpus.v1",
-        repository: repository.to_string(),
-        revision: revisions.revision(),
-        revision_selection: revisions.selection(),
+        repository: scope.repository.clone(),
+        revision: scope.revisions.revision(),
+        revision_selection: scope.revisions.selection(),
         revisions: counted_revisions,
+        selected_agents: scope.agents.selected(),
         interpretation: "Observed tool text summed over completed runs that differ in task and \
             outcome; not causal use, waste, or billed cost.",
         runs: runs.len(),

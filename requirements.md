@@ -171,7 +171,9 @@ is a conflict, refused as a whole.
 
 The run is the session ID. The task is `--task`, else the rhei header's
 `task`, else the root session, the ID before its first `/`, so a subagent
-shares its parent's task. The agent is the harness. A session whose directory
+shares its parent's task. The agent is `--agent`, else the harness: a caller
+that knows the role a session played, such as the Rhei state that started it,
+names it, and views across runs then select that role ([§FS-analysis.5](requirements.md#5-agent-selection)). A session whose directory
 is unknown, outside a git worktree, or without a repository imports nothing,
 and neither does one with no instant at all ([§FS-praktor.3](requirements.md#3-observations)); each is reported.
 
@@ -317,6 +319,17 @@ Sort files by reads descending, known returned bytes descending, then path, and
 agents by reads descending, then ID. An optional positive `--limit N` keeps the
 first N files; `distinct_files` counts them before the limit. Summed totals
 describe a workload, not an effect: runs differ in task, difficulty, and outcome.
+
+## 5. Agent selection
+
+`graph`, `related`, and `corpus` take `--agent ID`, repeatable. Given, they
+count only the events of the agents named; without it, every agent's. An agent
+here is a role, so one selection compares the samples of one role across runs.
+A run's completion stays its own: a run sealed under one agent still counts the
+selected agent's events in it, and a partial run of an unselected agent is not
+counted as excluded. The output's `selected_agents` lists the IDs named, null
+when every agent counted. A selection that matches no event returns zero
+samples or runs, without inventing observations. [§FS-events.3](requirements.md#3-completion-and-coverage)
 
 # FS-feedback: agent-reported unused spans
 
