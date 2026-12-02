@@ -198,4 +198,28 @@ fn an_agent_selection_sums_only_that_agents_events() {
     assert_eq!(every.selected_agents, None);
     let nobody = corpus::summarize(&events, &only("nobody"), None).unwrap();
     assert_eq!((nobody.runs, nobody.files.len()), (0, 0));
+    let agent = corpus::summarize(&events, &only("agent"), None).unwrap();
+    assert_eq!(
+        (agent.runs, agent.excluded_incomplete_runs),
+        (3, 1),
+        "the selected agent's partial run is still excluded"
+    );
+}
+
+#[test]
+fn a_run_sealed_under_another_agent_still_counts_the_selected_one() {
+    let mut events = complete(vec![read("mixed", 1, "a")]);
+    let end = events.last_mut().unwrap();
+    (end.agent_id, end.sequence) = ("closer".into(), 1);
+    skopos::validation::history(&events).unwrap();
+    let only = Scope::new("demo", Revisions::Any).with_agents(Agents::new(["agent".to_string()]));
+    let result = corpus::summarize(&events, &only, None).unwrap();
+    assert_eq!(
+        (
+            result.runs,
+            result.excluded_incomplete_runs,
+            result.totals.reads
+        ),
+        (1, 0, 1)
+    );
 }

@@ -38,9 +38,9 @@ snapshot is safe and adds no duplicate events. [§FS-ledger.1](requirements.md#1
 - `related` and `graph` reports: support, distinct-task support, conditional
   probability, Jaccard, lift, and next-step probability. Each names one
   `--revision` or pools runs with `--any-revision`, and counts recorded reads
-  unless `--evidence all` opts into inferred ones.
+  unless `--evidence all` opts into inferred ones. `--agent ID` selects roles.
 - A `corpus` report: run reports summed per file and per agent across a
-  repository's completed runs.
+  repository's completed runs, for every agent or those `--agent` selects.
 - Separate agent/session/model/epoch samples, optional requested/delivered ranges
   and Grund section references, and explicit provenance and missing values.
 - An end-of-task feedback prompt and `split-candidates` report for agent-nominated
