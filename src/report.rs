@@ -27,7 +27,7 @@ fn add(target: &mut u64, value: u64) -> Result<()> {
 }
 
 impl Totals {
-    fn record(&mut self, read: &Read, repeated: bool) -> Result<()> {
+    pub(crate) fn record(&mut self, read: &Read, repeated: bool) -> Result<()> {
         self.reads += 1;
         self.recorded_exposures += u64::from(read.recorded_exposure());
         if let Some(bytes) = read.bytes {
@@ -85,6 +85,35 @@ pub struct RunReport {
 
 type Fingerprint = (Episode, String, Option<LineRange>, String, Exposure);
 
+/// Identical returned text in one context since the path's last edit. §FS-analysis.1
+#[derive(Default)]
+pub(crate) struct Rereads(BTreeSet<Fingerprint>);
+
+impl Rereads {
+    pub(crate) fn repeated(&mut self, event: &Event, read: &Read) -> bool {
+        read.recorded_exposure()
+            && read.output_sha256.as_ref().is_some_and(|hash| {
+                !self.0.insert((
+                    event.episode(),
+                    read.path.clone(),
+                    read.delivered.clone(),
+                    hash.clone(),
+                    read.provenance.exposure,
+                ))
+            })
+    }
+
+    pub(crate) fn edit(&mut self, event: &Event, path: &str) {
+        self.0.retain(|(episode, seen_path, _, _, _)| {
+            !(episode.run == event.run_id
+                && episode.agent == event.agent_id
+                && episode.session == event.session_id
+                && episode.epoch == event.epoch
+                && seen_path == path)
+        });
+    }
+}
+
 pub fn run(events: &[Event], id: &str) -> Result<RunReport> {
     let selected: Vec<_> = events.iter().filter(|e| e.run_id == id).collect();
     let first = selected
@@ -104,23 +133,11 @@ pub fn run(events: &[Event], id: &str) -> Result<RunReport> {
         import_coverage: Vec::new(),
     };
     let mut files: BTreeMap<String, FileReport> = BTreeMap::new();
-    let mut seen: BTreeSet<Fingerprint> = BTreeSet::new();
+    let mut rereads = Rereads::default();
     for event in selected {
         match &event.data {
             EventData::Read(read) => {
-                let repeated = if read.recorded_exposure() {
-                    read.output_sha256.as_ref().is_some_and(|hash| {
-                        !seen.insert((
-                            event.episode(),
-                            read.path.clone(),
-                            read.delivered.clone(),
-                            hash.clone(),
-                            read.provenance.exposure,
-                        ))
-                    })
-                } else {
-                    false
-                };
+                let repeated = rereads.repeated(event, read);
                 result.totals.record(read, repeated)?;
                 let file = files
                     .entry(read.path.clone())
@@ -155,14 +172,7 @@ pub fn run(events: &[Event], id: &str) -> Result<RunReport> {
                     });
                 }
             }
-            EventData::Edit { path } => {
-                seen.retain(|(episode, seen_path, _, _, _)| {
-                    !(episode.agent == event.agent_id
-                        && episode.session == event.session_id
-                        && episode.epoch == event.epoch
-                        && seen_path == path)
-                });
-            }
+            EventData::Edit { path } => rereads.edit(event, path),
             EventData::RunEnd { outcome } => {
                 result.complete = true;
                 result.asserted_outcome = Some(*outcome);

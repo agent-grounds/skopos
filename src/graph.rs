@@ -1,6 +1,7 @@
 //! Empirical associations over separate context samples. §FS-analysis.2
 
 use crate::event::*;
+use crate::selection::{Evidence, Revisions};
 use anyhow::{Result, ensure};
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
@@ -24,7 +25,10 @@ pub struct Edge {
 pub struct Graph {
     pub schema: &'static str,
     pub repository: String,
-    pub revision: String,
+    /// Null when the selection pooled revisions. §FS-analysis.3
+    pub revision: Option<String>,
+    pub revision_selection: &'static str,
+    pub revisions: BTreeSet<Option<String>>,
     pub sample_unit: &'static str,
     pub evidence: &'static str,
     pub samples: usize,
@@ -50,7 +54,8 @@ struct Pair {
 pub fn build(
     events: &[Event],
     repository: &str,
-    revision: &str,
+    revisions: &Revisions,
+    evidence: Evidence,
     min_support: usize,
 ) -> Result<Graph> {
     ensure!(min_support > 0, "minimum support must be positive");
@@ -59,9 +64,10 @@ pub fn build(
         .filter_map(|e| matches!(e.data, EventData::RunEnd { .. }).then_some(e.run_id.as_str()))
         .collect();
     let mut samples: BTreeMap<Episode, Sample> = BTreeMap::new();
+    let mut counted_revisions = BTreeSet::new();
     for event in events {
         if event.repository != repository
-            || event.revision.as_deref() != Some(revision)
+            || !revisions.admits(event.revision.as_deref())
             || !completed.contains(event.run_id.as_str())
         {
             continue;
@@ -69,9 +75,10 @@ pub fn build(
         let EventData::Read(read) = &event.data else {
             continue;
         };
-        if !read.recorded_exposure() {
+        if !evidence.admits(read) {
             continue;
         }
+        counted_revisions.insert(event.revision.clone());
         let sample = samples.entry(event.episode()).or_default();
         sample.task = event.task_id.clone();
         sample.files.insert(read.path.clone());
@@ -146,9 +153,11 @@ pub fn build(
     Ok(Graph {
         schema: "skopos.graph.v1",
         repository: repository.to_string(),
-        revision: revision.to_string(),
+        revision: revisions.revision(),
+        revision_selection: revisions.selection(),
+        revisions: counted_revisions,
         sample_unit: "run/agent/session/model/epoch",
-        evidence: "recorded tool returns or model submissions; noncausal",
+        evidence: evidence.describe(),
         samples: samples.len(),
         distinct_tasks: tasks.len(),
         min_support,

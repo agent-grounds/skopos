@@ -9,10 +9,12 @@ and pure reporting functions; the CLI formats one JSON response per command.
 
 `event` owns the wire types, `validation` enforces their invariants, and `store`
 owns SQLite transactions and schema versioning. `pi` handles native tree
-selection; `pi_tools` translates supported tool results. `report` and `graph`
-derive separate views from the same immutable records. `main` only orchestrates
-these components. Test native formats using synthetic data, never real prompts
-or local session files. [§FS-pi.1](../../requirements.md#1-tree-selection) [§FS-pi.2](../../requirements.md#2-tool-results) [§FS-analysis.1](../../requirements.md#1-per-run-reports) [§FS-analysis.2](../../requirements.md#2-associations)
+selection; `pi_tools` translates supported tool results. `report`, `graph`, and
+`corpus` derive separate views from the same immutable records; `selection` holds
+the explicit revision and evidence choices that views across runs share. `corpus`
+reuses the run report's reread tracking, so its sums are the run reports' sums.
+`main` only orchestrates these components. Test native formats using synthetic data, never real prompts
+or local session files. [§FS-pi.1](../../requirements.md#1-tree-selection) [§FS-pi.2](../../requirements.md#2-tool-results) [§FS-analysis.1](../../requirements.md#1-per-run-reports) [§FS-analysis.2](../../requirements.md#2-associations) [§FS-analysis.3](../../requirements.md#3-revision-selection) [§FS-analysis.4](../../requirements.md#4-corpus-summaries)
 
 `feedback` validates a separate agent-reported JSONL contract and its references
 to recorded reads. `splits` derives review candidates without altering the event

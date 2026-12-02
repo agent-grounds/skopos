@@ -73,7 +73,8 @@ is an actionable error. New databases default to `.skopos/ledger.sqlite3`.
 format below. `-` reads stdin. `reads RUN` emits recorded events;
 `files RUN` and `report RUN` produce a run report; `compare A B` returns both
 reports and descriptive differences. `status` lists stored runs and completion.
-`related PATH` and `graph` emit the associations defined below. All successful
+`related PATH` and `graph` emit the associations defined below, and `corpus`
+sums run reports across a repository's runs. All successful
 commands emit one JSON object with a versioned `schema`. Errors go to stderr
 with nonzero exit. No command changes agent behavior or contacts a network.
 `split-candidates FILE` joins agent feedback to the ledger without changing it.
@@ -144,24 +145,69 @@ Comparisons are descriptive; task difficulty and outcomes may differ.
 
 ## 2. Associations
 
-Require explicit repository and revision filters and completed runs. The sample
-unit is one run/agent/session/model/epoch containing recorded tool-returned or
-model-submitted reads; inferred/filesystem reads are excluded. A file contributes
-once per sample. Samples sharing a task are not independent experimental trials;
-report distinct task support too. No association implies dependency or necessity.
+Require an explicit repository filter, a revision selection ([§FS-analysis.3](requirements.md#3-revision-selection)),
+and completed runs. The sample unit is one run/agent/session/model/epoch
+containing a counted read; the evidence selection ([§FS-analysis.2.1](requirements.md#21-evidence-selection)) decides which
+reads count. A file contributes once per sample. Samples sharing a task are not
+independent experimental trials; report distinct task support too. No
+association implies dependency or necessity.
 
 For each ordered file pair, report sample support, source/target sample counts,
 conditional probability, Jaccard, and lift. Require configurable minimum sample
 support (default 2). Lift is support * samples / (source count * target count);
 it does not establish statistical significance. Next-step support counts samples
-where target occurs in the immediately following recorded-read step after source.
+where target occurs in the immediately following counted-read step after source.
 Same-step reads never have a direction. Next-step probability divides that support
-by source sample count. Steps with no recorded reads are outside this statistic.
+by source sample count. Steps with no counted reads are outside this statistic.
 
 `related PATH` selects edges whose source is PATH; `graph` returns all edges.
 Sort by support descending, lift descending, then source/target path. Empty
 selections return zero samples/edges, without inventing observations. Outcomes
 are reported per run but are not used to infer causal effects.
+
+### 2.1 Evidence selection
+
+`--evidence recorded`, the default, counts recorded tool-returned or
+model-submitted reads and excludes inferred and filesystem-only ones.
+`--evidence all` opts into every read, whatever its provenance: where agents
+read mostly through shell commands, recorded reads alone leave most samples out.
+An inferred read may name a file whose text the agent never received, and
+filesystem-only access returns nothing to it. The `evidence` field states what
+was counted; the default keeps its wording, and `all` says that inferred and
+filesystem-only reads were included. Neither choice changes run reports.
+
+## 3. Revision selection
+
+`graph`, `related`, and `corpus` require exactly one of `--revision REV` and
+`--any-revision`; both or neither is an error. `--revision` counts only runs
+recorded at that historical revision, never a run of unknown revision.
+`--any-revision` pools completed runs of every revision, including unknown ones,
+for corpora captured without a revision. One path may name different content in
+different runs, so pooled associations and totals mix revisions: the output then
+sets `revision` to null and `revision_selection` to `mixed`, while an exact
+selection reports `exact`. Both list in `revisions` the distinct revision values
+counted, null meaning unknown; an empty selection lists none.
+
+## 4. Corpus summaries
+
+`corpus --repository REPO` with a revision selection sums the run reports of
+[§FS-analysis.1](requirements.md#1-per-run-reports) over the selected completed runs and emits `skopos.corpus.v1`.
+Partial runs are excluded and counted in `excluded_incomplete_runs`: a changed
+snapshot is reimported under a new run ID and would otherwise count twice.
+Report the run count, distinct tasks, corpus totals, and summed import coverage.
+
+Each file reports the runs and distinct tasks that read it and its summed
+totals: reads, recorded exposures, known and missing byte counts, token
+estimates, truncation, and identical reread candidates. A candidate never spans
+runs, so a file's totals equal the sum of its run-report totals. Each
+`agent_id` reports the runs in which it recorded any event and the totals of its
+reads. Like a run report, a summary counts reads of every provenance;
+`recorded_exposures` separates the recorded ones.
+
+Sort files by reads descending, known returned bytes descending, then path, and
+agents by reads descending, then ID. An optional positive `--limit N` keeps the
+first N files; `distinct_files` counts them before the limit. Summed totals
+describe a workload, not an effect: runs differ in task, difficulty, and outcome.
 
 # FS-feedback: agent-reported unused spans
 

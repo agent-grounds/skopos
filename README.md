@@ -15,6 +15,7 @@ cargo run -- import-pi examples/pi-session.jsonl \
   --repository demo --revision demo-rev --run demo --complete
 cargo run -- report demo
 cargo run -- related docs/spec.md --repository demo --revision demo-rev
+cargo run -- corpus --repository demo --revision demo-rev
 ```
 
 The synthetic example produces six reads, one identical reread candidate, one
@@ -32,8 +33,12 @@ snapshot is safe and adds no duplicate events. [§FS-ledger.1](requirements.md#1
 - A Pi v3 transcript adapter with explicit branch selection, tool-call/result
   pairing, conservative compaction boundaries, and coverage-gap counts.
 - `reads`, `report` (also `files`), `compare`, and `status` commands.
-- Revision-scoped `related` and `graph` reports: support, distinct-task support,
-  conditional probability, Jaccard, lift, and next-recorded-step probability.
+- `related` and `graph` reports: support, distinct-task support, conditional
+  probability, Jaccard, lift, and next-step probability. Each names one
+  `--revision` or pools runs with `--any-revision`, and counts recorded reads
+  unless `--evidence all` opts into inferred ones.
+- A `corpus` report: run reports summed per file and per agent across a
+  repository's completed runs.
 - Separate agent/session/model/epoch samples, optional requested/delivered ranges
   and Grund section references, and explicit provenance and missing values.
 - An end-of-task feedback prompt and `split-candidates` report for agent-nominated
@@ -93,6 +98,14 @@ Reported bytes and optional token estimates are not total provider usage,
 billing, or proven savings. Co-reading is neither dependency nor proof that
 preloading the pair helps. Minimum support defaults to two samples; inspect
 distinct task support and validate on held-out tasks. [§FS-analysis](requirements.md#fs-analysis-descriptive-context-profiles)
+
+Both widening options are opt-in and say so in their output. `--evidence all`
+counts reads inferred from shell commands, which may name a file whose text
+the agent never received; the `evidence` field records the choice.
+`--any-revision` serves transcripts captured without a revision, and its output
+sets `revision_selection` to `mixed`: one path may name different content in
+different runs. A `corpus` summary sums run reports and so compares workloads,
+not tasks. [§FS-analysis.2.1](requirements.md#21-evidence-selection) [§FS-analysis.3](requirements.md#3-revision-selection) [§FS-analysis.4](requirements.md#4-corpus-summaries)
 
 The prototype loads the ledger into memory and computes pairwise associations;
 it is intended for small evaluation corpora. It has no daemon, live capture,
