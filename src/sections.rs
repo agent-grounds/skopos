@@ -257,6 +257,8 @@ pub fn join(events: &[Event], map: &Map, scope: &Scope, options: &Options) -> Re
     let mut revisions = BTreeSet::new();
     let (mut mapped, mut unmapped) = (0u64, 0u64);
     let mut classes = options.classes.counter();
+    // A mapped read a class respelled may come from another checkout. §FS-analysis.8
+    let mut respelled = false;
     for event in events {
         if !scope.admits(event) || !completed.contains(event.run_id.as_str()) {
             continue;
@@ -279,6 +281,7 @@ pub fn join(events: &[Event], map: &Map, scope: &Scope, options: &Options) -> Re
             continue;
         }
         mapped += 1;
+        respelled |= path != read.path;
         let range = covered(read);
         let overlapped: BTreeSet<usize> = by_path
             .get(path.as_str())
@@ -329,7 +332,7 @@ pub fn join(events: &[Event], map: &Map, scope: &Scope, options: &Options) -> Re
     });
     coordinates.truncate(options.limit.unwrap_or(usize::MAX));
     // Line numbers hold only at the map's revision. §FS-analysis.7
-    let exact = scope.revisions == Revisions::Exact(options.map_revision.clone());
+    let exact = scope.revisions == Revisions::Exact(options.map_revision.clone()) && !respelled;
     Ok(Sections {
         schema: "skopos.sections.v1",
         repository: scope.repository.clone(),

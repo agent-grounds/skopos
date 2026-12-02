@@ -229,3 +229,104 @@ fn sections_look_up_the_counted_path_in_the_map() {
     }
     assert_eq!(joined.path_classes[1], folded("copy/src", "src", 1, 1));
 }
+
+#[test]
+fn the_matcher_backtracks_within_a_component() {
+    for (pattern, hit, miss) in [
+        ("*a*b/x", "xaab/x", "xaabx/x"),
+        ("a*b*c/x", "abbbc/x", "acb/x"),
+        ("?/x", "é/x", "éé/x"),
+        ("*/plans/*", "any/plans/p1", "any/plan/p1"),
+    ] {
+        let glob = classes(&[&format!("{pattern}=hit")]);
+        assert_eq!(fold(&glob, hit), "hit", "{pattern} matches {hit}");
+        assert_eq!(fold(&glob, miss), miss, "{pattern} misses {miss}");
+    }
+    // A branch with a slash in its name is one component deeper.
+    let checkouts = classes(&["rhei/*=rhei/main"]);
+    assert_eq!(
+        fold(&checkouts, "rhei/fix/issue-1/src/a.rs"),
+        "rhei/main/issue-1/src/a.rs"
+    );
+    // A spelling is never matched again.
+    let chained = classes(&["a/*=b", "b/*=c"]);
+    assert_eq!(
+        (fold(&chained, "a/x/y"), fold(&chained, "b/y")),
+        ("b/y".into(), "c".into())
+    );
+}
+
+#[test]
+fn copies_merge_their_steps_bytes_and_next_step_pairs() {
+    let mut blind = read("one", 3, "copies/2/a");
+    let EventData::Read(data) = &mut blind.data else {
+        unreachable!()
+    };
+    data.bytes = None;
+    let events = complete(vec![
+        read("one", 1, "copies/1/a"),
+        read("one", 2, "x"),
+        blind,
+    ]);
+    let copies = || classes(&["copies/*=copies/<n>"]);
+    let options = preload::Options {
+        evidence: Evidence::Recorded,
+        classes: copies(),
+        early: 5,
+        min_samples: 1,
+        limit: None,
+    };
+    let report = preload::report(&events, &any(), &options).unwrap();
+    let a = &report.files[0];
+    assert_eq!(a.path, "copies/<n>/a");
+    assert_eq!(
+        (a.reads, a.known_returned_bytes, a.missing_byte_counts),
+        (2, 10, 1)
+    );
+    let options = graph::Options {
+        evidence: Evidence::Recorded,
+        classes: copies(),
+        min_support: 1,
+    };
+    let graph = graph::build(&events, &any(), &options).unwrap();
+    let next: Vec<_> = graph.edges.iter().map(|e| e.next_step_support).collect();
+    assert_eq!(
+        (graph.edges.len(), next),
+        (2, vec![1, 1]),
+        "a, x, a: each way once"
+    );
+}
+
+#[test]
+fn a_respelled_mapped_read_makes_the_alignment_approximate() {
+    let events = complete(vec![
+        read("one", 3, &format!("copy/{SPEC}")),
+        read("one", 4, SPEC),
+        read("one", 5, "copy/absent.md"),
+    ]);
+    let map = sections::parse_map(MAP.as_bytes()).unwrap();
+    let exact = Scope::new("demo", Revisions::Exact("revision-1".into()));
+    let join = |specs: &[&str]| {
+        let options = sections::Options {
+            evidence: Evidence::Recorded,
+            classes: classes(specs),
+            map_revision: "revision-1".into(),
+            min_samples: 1,
+            limit: None,
+        };
+        sections::join(&events, &map, &exact, &options).unwrap()
+    };
+    let unfolded = join(&["elsewhere/*=x"]);
+    assert_eq!(unfolded.alignment, "exact");
+    let folded = join(&["copy/requirements.md=requirements.md", "copy/*=copy"]);
+    assert_eq!(folded.alignment, "approximate");
+    assert_eq!((folded.mapped_reads, folded.unmapped_reads), (2, 1));
+    let spec = folded.coordinates.iter().find(|c| c.id == "FS-a").unwrap();
+    assert_eq!((spec.samples, spec.reads), (1, 2));
+    assert_eq!(spec.first_step.as_ref().unwrap().min, 3);
+    assert_eq!(folded.path_classes[1], folded_class("copy/*", "copy", 1, 1));
+}
+
+fn folded_class(pattern: &str, name: &str, paths: usize, reads: u64) -> Folded {
+    folded(pattern, name, paths, reads)
+}

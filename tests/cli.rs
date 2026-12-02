@@ -223,4 +223,35 @@ fn revision_and_evidence_selections_are_explicit_on_the_cli() {
     assert_eq!(classed["distinct_files"], 1, "b is counted as a");
     let refused = invoke(&db, &[&preload_args[..], &["--class", "b/**=a"]].concat());
     assert!(!refused.status.success() && refused.stdout.is_empty());
+    let absent = dir.path().join("absent.sqlite3");
+    let early = invoke(
+        &absent,
+        &[&preload_args[..], &["--class", "b/**=a"]].concat(),
+    );
+    assert!(
+        String::from_utf8_lossy(&early.stderr).contains("**"),
+        "refused before the ledger"
+    );
+    let every = [
+        "--repository",
+        "demo",
+        "--any-revision",
+        "--evidence",
+        "all",
+    ];
+    let class = ["--class", "a=x"];
+    let classed = success(invoke(&db, &[&["graph"][..], &every, &class].concat()));
+    assert_eq!(classed["path_classes"][0]["reads"], 2);
+    assert_eq!(classed["edges"][0]["source"], "b");
+    assert_eq!(classed["edges"][0]["target"], "x");
+    for spelling in ["a", "x"] {
+        let related = success(invoke(
+            &db,
+            &[&["related", spelling][..], &every, &class].concat(),
+        ));
+        assert_eq!(
+            related["edges"][0]["source"], "x",
+            "{spelling} selects the class"
+        );
+    }
 }
