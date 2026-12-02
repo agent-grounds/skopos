@@ -98,11 +98,12 @@ pub(crate) enum Command {
         #[arg(long)]
         limit: Option<usize>,
     },
-    /// Join read line ranges to a Grund section map taken at one revision.
+    /// Join read line ranges to the lines Grund says each declaration and section owns.
     Sections {
         #[command(flatten)]
         scope: ScopeArgs,
-        /// NDJSON from `grund list --size=lines --format json` (use - for stdin).
+        /// NDJSON of `grund cover FILE --lines 1-N --format json`, one record per file
+        /// (use - for stdin).
         #[arg(long)]
         map: String,
         /// The revision the map was taken at; alignment is exact only there.

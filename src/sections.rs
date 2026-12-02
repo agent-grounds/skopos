@@ -1,64 +1,173 @@
-//! Reads joined to a Grund section map taken at one revision. §FS-analysis.7
+//! Reads joined to the lines Grund says each declaration and section owns, at one
+//! revision. §FS-analysis.7
 
 use crate::event::*;
 use crate::preload::{Spread, lineage};
 use crate::selection::{Evidence, Revisions, Scope};
-use anyhow::{Context, Result, bail, ensure};
+use crate::validation;
+use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::BufRead;
 
-/// One record of `grund list --size=lines --format json`; other fields are ignored.
-#[derive(Clone, Debug, Deserialize)]
-pub struct Coordinate {
-    pub id: String,
-    /// Present and null for the declaration itself.
-    #[serde(deserialize_with = "present")]
-    pub section: Option<String>,
-    pub path: String,
-    pub line: u64,
-    pub full_lines: u64,
-    #[serde(default)]
-    pub full_bytes: Option<u64>,
+/// One record of `grund cover FILE --lines 1-N --format json`; other fields are ignored.
+#[derive(Deserialize)]
+struct Record {
+    path: String,
+    start: u64,
+    end: u64,
+    owners: Vec<Owner>,
 }
 
-/// Requires the key, so a missing `section` is not read as a declaration.
+#[derive(Deserialize)]
+struct Owner {
+    declaration: String,
+    start: u64,
+    end: u64,
+    sections: Vec<Run>,
+}
+
+/// The lines one section owns itself, before any section nested under it.
+#[derive(Deserialize)]
+struct Run {
+    /// Present and null for the declaration's lead.
+    #[serde(deserialize_with = "present")]
+    section: Option<String>,
+    start: u64,
+    end: u64,
+}
+
+/// Requires the key, so a missing `section` is not read as the lead.
 fn present<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
     Option::deserialize(deserializer)
 }
 
-impl Coordinate {
-    fn last(&self) -> u64 {
-        self.line + self.full_lines - 1
-    }
+/// Lines `start` through `end` of one file, inclusive.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Extent {
+    pub path: String,
+    pub start: u64,
+    pub end: u64,
 }
 
-/// Parse the whole map, refusing it on any bad record. §FS-analysis.7
-pub fn parse_map(input: impl BufRead) -> Result<Vec<Coordinate>> {
-    let mut map = Vec::new();
-    let mut seen = BTreeSet::new();
+/// A declaration, or one of its sections, and the lines it covers.
+#[derive(Clone, Debug)]
+pub struct Coordinate {
+    pub id: String,
+    pub section: Option<String>,
+    pub extents: Vec<Extent>,
+}
+
+fn nested(section: &str, under: &str) -> bool {
+    section == under
+        || section
+            .strip_prefix(under)
+            .is_some_and(|rest| rest.starts_with('.'))
+}
+
+/// The files a map was taken over, and the coordinates their lines belong to.
+#[derive(Clone, Debug)]
+pub struct Map {
+    pub files: BTreeSet<String>,
+    pub coordinates: Vec<Coordinate>,
+}
+
+/// Read the whole map, refusing it on any bad record. §FS-analysis.7
+pub fn parse_map(input: impl BufRead) -> Result<Map> {
+    let mut files = BTreeSet::new();
+    let mut extents: BTreeMap<(String, Option<String>), Vec<Extent>> = BTreeMap::new();
     for (index, line) in input.lines().enumerate() {
         let line = line.context("reading the section map")?;
         if line.trim().is_empty() {
             continue;
         }
         let at = || format!("section map line {}", index + 1);
-        let record: Coordinate = serde_json::from_str(&line).with_context(at)?;
+        let record: Record = serde_json::from_str(&line).with_context(at)?;
+        validation::relative_path(&record.path).with_context(at)?;
         ensure!(
-            record.line > 0 && record.full_lines > 0,
-            "{}: line and full_lines must be positive",
-            at()
+            files.insert(record.path.clone()),
+            "{}: {} repeats",
+            at(),
+            record.path
         );
-        record
-            .line
-            .checked_add(record.full_lines)
-            .with_context(at)?;
-        if !seen.insert((record.id.clone(), record.section.clone())) {
-            bail!("{}: {} {:?} repeats", at(), record.id, record.section);
+        let within = |start, end, outer: (u64, u64)| {
+            0 < start && start <= end && outer.0 <= start && end <= outer.1
+        };
+        ensure!(
+            within(record.start, record.end, (1, u64::MAX)),
+            "{}: lines {}-{} are not a range",
+            at(),
+            record.start,
+            record.end
+        );
+        for owner in &record.owners {
+            ensure!(
+                within(owner.start, owner.end, (record.start, record.end)),
+                "{}: {} lies outside lines {}-{}",
+                at(),
+                owner.declaration,
+                record.start,
+                record.end
+            );
+            let extent = |start, end| Extent {
+                path: record.path.clone(),
+                start,
+                end,
+            };
+            extents
+                .entry((owner.declaration.clone(), None))
+                .or_default()
+                .push(extent(owner.start, owner.end));
+            let named: BTreeSet<_> = owner
+                .sections
+                .iter()
+                .filter_map(|r| r.section.as_deref())
+                .collect();
+            for run in &owner.sections {
+                ensure!(
+                    within(run.start, run.end, (owner.start, owner.end)),
+                    "{}: a run of {} lies outside it",
+                    at(),
+                    owner.declaration
+                );
+                // A section covers its own runs and those of the sections under it.
+                let Some(section) = &run.section else {
+                    continue;
+                };
+                for under in named.iter().filter(|under| nested(section, under)) {
+                    extents
+                        .entry((owner.declaration.clone(), Some(under.to_string())))
+                        .or_default()
+                        .push(extent(run.start, run.end));
+                }
+            }
         }
-        map.push(record);
     }
-    Ok(map)
+    ensure!(!files.is_empty(), "the section map names no file");
+    let coordinates = extents
+        .into_iter()
+        .map(|((id, section), mut extents)| {
+            extents.sort();
+            let mut merged: Vec<Extent> = Vec::new();
+            for extent in extents {
+                match merged.last_mut() {
+                    Some(last)
+                        if last.path == extent.path
+                            && extent.start <= last.end.saturating_add(1) =>
+                    {
+                        last.end = last.end.max(extent.end);
+                    }
+                    _ => merged.push(extent),
+                }
+            }
+            Coordinate {
+                id,
+                section,
+                extents: merged,
+            }
+        })
+        .collect();
+    Ok(Map { files, coordinates })
 }
 
 pub struct Options {
@@ -72,10 +181,7 @@ pub struct Options {
 pub struct Joined {
     pub id: String,
     pub section: Option<String>,
-    pub path: String,
-    pub line: u64,
-    pub full_lines: u64,
-    pub full_bytes: Option<u64>,
+    pub extents: Vec<Extent>,
     pub samples: usize,
     pub share: f64,
     pub reads: u64,
@@ -102,6 +208,7 @@ pub struct Sections {
     pub samples: usize,
     pub mapped_reads: u64,
     pub unmapped_reads: u64,
+    pub map_files: usize,
     pub map_coordinates: usize,
     pub min_samples: usize,
     pub limit: Option<usize>,
@@ -125,22 +232,23 @@ fn covered(read: &Read) -> Option<(u64, Option<u64>)> {
     }
 }
 
-pub fn join(
-    events: &[Event],
-    map: &[Coordinate],
-    scope: &Scope,
-    options: &Options,
-) -> Result<Sections> {
+pub fn join(events: &[Event], map: &Map, scope: &Scope, options: &Options) -> Result<Sections> {
     ensure!(options.limit != Some(0), "limit must be positive");
     let completed: BTreeSet<_> = events
         .iter()
         .filter_map(|e| matches!(e.data, EventData::RunEnd { .. }).then_some(e.run_id.as_str()))
         .collect();
-    let mut by_path: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
-    for (index, coordinate) in map.iter().enumerate() {
-        by_path.entry(&coordinate.path).or_default().push(index);
+    // Each file's extents, with the coordinate each belongs to.
+    let mut by_path: BTreeMap<&str, Vec<(usize, &Extent)>> = BTreeMap::new();
+    for (index, coordinate) in map.coordinates.iter().enumerate() {
+        for extent in &coordinate.extents {
+            by_path
+                .entry(&extent.path)
+                .or_default()
+                .push((index, extent));
+        }
     }
-    let mut tallies: Vec<Tally> = map.iter().map(|_| Tally::default()).collect();
+    let mut tallies: Vec<Tally> = map.coordinates.iter().map(|_| Tally::default()).collect();
     let mut samples = BTreeSet::new();
     let mut revisions = BTreeSet::new();
     let (mut mapped, mut unmapped) = (0u64, 0u64);
@@ -160,20 +268,24 @@ pub fn join(
         if !options.evidence.admits(read) {
             continue;
         }
-        let Some(indices) = by_path.get(read.path.as_str()) else {
+        if !map.files.contains(&read.path) {
             unmapped += 1;
             continue;
-        };
+        }
         mapped += 1;
         let range = covered(read);
-        for &index in indices {
-            let coordinate = &map[index];
-            let overlaps = range.is_none_or(|(start, end)| {
-                start <= coordinate.last() && end.is_none_or(|end| end >= coordinate.line)
-            });
-            if !overlaps {
-                continue;
-            }
+        let overlapped: BTreeSet<usize> = by_path
+            .get(read.path.as_str())
+            .into_iter()
+            .flatten()
+            .filter(|(_, extent)| {
+                range.is_none_or(|(start, end)| {
+                    start <= extent.end && end.is_none_or(|end| end >= extent.start)
+                })
+            })
+            .map(|(index, _)| *index)
+            .collect();
+        for index in overlapped {
             let tally = &mut tallies[index];
             tally.reads += 1;
             tally.unranged += u64::from(range.is_none());
@@ -183,16 +295,14 @@ pub fn join(
     }
     let total = samples.len();
     let mut coordinates: Vec<_> = map
+        .coordinates
         .iter()
         .zip(tallies)
         .filter(|(_, tally)| tally.first.len() >= options.min_samples)
         .map(|(coordinate, tally)| Joined {
             id: coordinate.id.clone(),
             section: coordinate.section.clone(),
-            path: coordinate.path.clone(),
-            line: coordinate.line,
-            full_lines: coordinate.full_lines,
-            full_bytes: coordinate.full_bytes,
+            extents: coordinate.extents.clone(),
             samples: tally.first.len(),
             share: if total == 0 {
                 0.0
@@ -207,8 +317,7 @@ pub fn join(
     coordinates.sort_by(|a, b| {
         b.samples
             .cmp(&a.samples)
-            .then_with(|| a.path.cmp(&b.path))
-            .then_with(|| a.line.cmp(&b.line))
+            .then_with(|| a.extents.first().cmp(&b.extents.first()))
             .then_with(|| a.id.cmp(&b.id))
             .then_with(|| a.section.cmp(&b.section))
     });
@@ -232,7 +341,8 @@ pub fn join(
         samples: total,
         mapped_reads: mapped,
         unmapped_reads: unmapped,
-        map_coordinates: map.len(),
+        map_files: map.files.len(),
+        map_coordinates: map.coordinates.len(),
         min_samples: options.min_samples,
         limit: options.limit,
         coordinates,

@@ -69,7 +69,7 @@ fn import_query_reimport_graph_and_compare_use_the_persistent_ledger() {
     assert_eq!(graph["edges"].as_array().unwrap().len(), 1);
     assert_eq!(graph["edges"][0]["target"], "src/lib.rs");
     let map = dir.path().join("map.ndjson");
-    let record = r#"{"id":"FS-a","section":null,"path":"docs/spec.md","line":1,"full_lines":3}"#;
+    let record = r#"{"path":"docs/spec.md","start":1,"end":3,"owners":[{"declaration":"FS-a","start":1,"end":3,"sections":[{"section":null,"start":1,"end":3}]}]}"#;
     std::fs::write(&map, record).unwrap();
     let sections = [
         "sections",
