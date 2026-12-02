@@ -5,17 +5,15 @@ use crate::graph::Edge;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Undirected link weights, by node label; a label is a member's path.
-type Weights = BTreeMap<String, BTreeMap<String, f64>>;
-
-/// A move must raise modularity by more than this, so float noise never moves a file.
-const EPSILON: f64 = 1e-12;
+/// Undirected link weights by node name, held in both directions; a node's link to itself
+/// is its inner weight, counted in both directions.
+type Weights = BTreeMap<String, BTreeMap<String, u64>>;
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Community {
     /// Sorted by path.
     pub members: Vec<String>,
-    /// Kept pairs among the members, each counted once.
+    /// How many kept pairs join two members.
     pub links: usize,
     /// The summed support of those pairs.
     pub support: usize,
@@ -23,50 +21,54 @@ pub struct Community {
 
 #[derive(Debug, PartialEq, Serialize)]
 pub struct Communities {
-    /// Files with at least one kept pair; only they can be in a community.
+    /// How many files have a kept pair; only they can be in a community.
     pub files: usize,
-    /// Modularity of the grouping, singletons included, over the kept pairs.
+    /// Modularity of the grouping, singletons included, over the kept pairs; 0 without any.
     pub modularity: f64,
     /// Communities of two or more files.
     pub groups: Vec<Community>,
 }
 
-/// One level: every node visited in label order moves to the neighboring community that
-/// raises modularity most, ties to staying and then to the earliest label.
-fn one_level(weights: &Weights, total: f64) -> BTreeMap<&str, String> {
-    let degree: BTreeMap<&str, f64> = weights
+/// One level: every node, visited in name order, moves to the neighboring community whose
+/// modularity gain is strictly highest, ties to staying and then to the name that sorts
+/// first; passes repeat until none moves. A community keeps the name of the node it
+/// started from for the whole level.
+fn one_level(weights: &Weights, total: u64) -> BTreeMap<&str, &str> {
+    let degree: BTreeMap<&str, u64> = weights
         .iter()
         .map(|(node, row)| (node.as_str(), row.values().sum()))
         .collect();
-    let mut community: BTreeMap<&str, String> = weights
+    let mut community: BTreeMap<&str, &str> = weights
         .keys()
-        .map(|node| (node.as_str(), node.clone()))
+        .map(|node| (node.as_str(), node.as_str()))
         .collect();
-    let mut tot: BTreeMap<String, f64> = degree.iter().map(|(n, d)| (n.to_string(), *d)).collect();
+    let mut tot = degree.clone();
     loop {
         let mut moved = false;
         for (node, row) in weights {
             let node = node.as_str();
-            let (current, k) = (community[node].clone(), degree[node]);
-            *tot.get_mut(&current).expect("a community's total") -= k;
-            let mut links: BTreeMap<&str, f64> = BTreeMap::new();
+            let (current, k) = (community[node], degree[node]);
+            *tot.get_mut(current).expect("a community's total") -= k;
+            let mut links: BTreeMap<&str, u64> = BTreeMap::new();
             for (other, weight) in row {
                 if other != node {
-                    *links.entry(community[other.as_str()].as_str()).or_default() += weight;
+                    *links.entry(community[other.as_str()]).or_default() += weight;
                 }
             }
+            // The gain of joining c, times the total weight: exact, so a tie is a tie.
             let gain = |c: &str| {
-                links.get(c).copied().unwrap_or(0.0)
-                    - tot.get(c).copied().unwrap_or(0.0) * k / total
+                let linked = links.get(c).copied().unwrap_or(0);
+                i128::from(linked) * i128::from(total)
+                    - i128::from(tot.get(c).copied().unwrap_or(0)) * i128::from(k)
             };
-            let mut best = (current.clone(), gain(&current));
-            for c in links.keys() {
+            let mut best = (current, gain(current));
+            for &c in links.keys() {
                 let g = gain(c);
-                if g > best.1 + EPSILON {
-                    best = (c.to_string(), g);
+                if g > best.1 {
+                    best = (c, g);
                 }
             }
-            *tot.entry(best.0.clone()).or_default() += k;
+            *tot.entry(best.0).or_default() += k;
             moved |= best.0 != current;
             community.insert(node, best.0);
         }
@@ -76,46 +78,83 @@ fn one_level(weights: &Weights, total: f64) -> BTreeMap<&str, String> {
     }
 }
 
-/// Group the files of the kept pairs; `edges` holds each pair in both directions.
+/// Each community split into the pieces its inner links connect. The piece that holds the
+/// node a community is named after keeps the name; any other is named after its node whose
+/// name sorts first. Either way a name is a member's, and names stay distinct.
+fn pieces<'a>(
+    weights: &'a Weights,
+    community: &BTreeMap<&'a str, &'a str>,
+) -> BTreeMap<&'a str, &'a str> {
+    let mut piece: BTreeMap<&str, &str> = BTreeMap::new();
+    for start in weights.keys() {
+        let start = start.as_str();
+        if piece.contains_key(start) {
+            continue;
+        }
+        let label = community[start];
+        let mut found = BTreeSet::from([start]);
+        let mut stack = vec![start];
+        while let Some(node) = stack.pop() {
+            for other in weights[node].keys() {
+                let other = other.as_str();
+                if community[other] == label && found.insert(other) {
+                    stack.push(other);
+                }
+            }
+        }
+        let name = if found.contains(label) { label } else { start };
+        piece.extend(found.into_iter().map(|node| (node, name)));
+    }
+    piece
+}
+
+/// Group the files of the kept pairs; a pair may be given in either direction or both.
 pub fn detect(edges: &[Edge]) -> Communities {
-    let mut weights = Weights::new();
     let mut pairs: BTreeMap<(&str, &str), usize> = BTreeMap::new();
-    for edge in edges.iter().filter(|e| e.source < e.target) {
-        let support = edge.support as f64;
-        let (a, b) = (edge.source.clone(), edge.target.clone());
+    for edge in edges {
+        let (a, b) = (edge.source.as_str(), edge.target.as_str());
+        if a != b {
+            pairs.insert((a.min(b), a.max(b)), edge.support);
+        }
+    }
+    let mut weights = Weights::new();
+    for (&(a, b), &support) in &pairs {
+        let support = support as u64;
         weights
-            .entry(a.clone())
+            .entry(a.into())
             .or_default()
-            .insert(b.clone(), support);
-        weights.entry(b).or_default().insert(a, support);
-        pairs.insert((&edge.source, &edge.target), edge.support);
+            .insert(b.into(), support);
+        weights
+            .entry(b.into())
+            .or_default()
+            .insert(a.into(), support);
     }
     let original = weights.clone();
-    let total: f64 = weights.values().flat_map(|row| row.values()).sum();
+    let total: u64 = weights.values().flat_map(|row| row.values()).sum();
     let mut members: BTreeMap<String, BTreeSet<String>> = weights
         .keys()
         .map(|node| (node.clone(), BTreeSet::from([node.clone()])))
         .collect();
-    // Every node has a link of support 1 or more, so total is positive unless there are none.
+    // Each level that moves anything leaves fewer nodes, since every move raises modularity
+    // and splitting a community into its pieces never lowers it.
     loop {
         let community = one_level(&weights, total);
-        let labels: BTreeSet<&String> = community.values().collect();
-        if labels.len() == weights.len() {
+        let piece = pieces(&weights, &community);
+        if piece.iter().all(|(node, name)| node == name) {
             break;
         }
         let mut grouped: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-        for (node, label) in &community {
+        for (node, name) in &piece {
             let moved = members.remove(*node).expect("a node's members");
-            grouped.entry(label.clone()).or_default().extend(moved);
+            grouped.entry(name.to_string()).or_default().extend(moved);
         }
         let mut next = Weights::new();
         for (a, row) in &weights {
             for (b, weight) in row {
-                let (ca, cb) = (&community[a.as_str()], &community[b.as_str()]);
                 *next
-                    .entry(ca.clone())
+                    .entry(piece[a.as_str()].into())
                     .or_default()
-                    .entry(cb.clone())
+                    .entry(piece[b.as_str()].into())
                     .or_default() += weight;
             }
         }
@@ -124,7 +163,7 @@ pub fn detect(edges: &[Edge]) -> Communities {
     let mut modularity = 0.0;
     let mut groups = Vec::new();
     for files in members.into_values() {
-        let (mut inside, mut degree) = (0.0, 0.0);
+        let (mut inside, mut degree) = (0u64, 0u64);
         for file in &files {
             for (other, weight) in &original[file] {
                 degree += weight;
@@ -133,7 +172,8 @@ pub fn detect(edges: &[Edge]) -> Communities {
                 }
             }
         }
-        if total > 0.0 {
+        if total > 0 {
+            let (inside, degree, total) = (inside as f64, degree as f64, total as f64);
             modularity += inside / total - (degree / total).powi(2);
         }
         if files.len() < 2 {

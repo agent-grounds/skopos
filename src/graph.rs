@@ -43,7 +43,8 @@ pub struct Graph {
     pub min_tasks: usize,
     pub min_lift: f64,
     pub edges: Vec<Edge>,
-    /// Null unless asked for. §FS-analysis.2.2
+    /// Only when asked for. §FS-analysis.2.2
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub communities: Option<Communities>,
 }
 
@@ -190,7 +191,8 @@ pub fn build(events: &[Event], scope: &Scope, options: &Options) -> Result<Graph
         distinct_tasks: tasks.len(),
         min_support,
         min_tasks,
-        min_lift,
+        // -0 is 0.
+        min_lift: min_lift + 0.0,
         communities: options.communities.then(|| communities::detect(&edges)),
         edges,
     })

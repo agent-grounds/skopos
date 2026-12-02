@@ -169,7 +169,7 @@ fn revision_and_evidence_selections_are_explicit_on_the_cli() {
         "all",
     ];
     let all = success(invoke(&db, &related));
-    assert!(all["communities"].is_null());
+    assert!(all.get("communities").is_none());
     let grouped = [
         &graph[..],
         &["--any-revision", "--evidence", "all", "--communities"],
@@ -187,6 +187,24 @@ fn revision_and_evidence_selections_are_explicit_on_the_cli() {
     .concat();
     assert!(
         success(invoke(&db, &filtered))["edges"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+    // A negative lift reaches skopos's own refusal, and -0 is reported as 0.
+    let lift = |value: &str| {
+        invoke(
+            &db,
+            &[&graph[..], &["--any-revision", "--min-lift", value]].concat(),
+        )
+    };
+    let negative = lift("-1");
+    assert!(!negative.status.success());
+    assert!(String::from_utf8_lossy(&negative.stderr).contains("minimum lift"));
+    assert_eq!(success(lift("-0"))["min_lift"].to_string(), "0.0");
+    let related_filtered = [&related[..], &["--min-tasks", "3"]].concat();
+    assert!(
+        success(invoke(&db, &related_filtered))["edges"]
             .as_array()
             .unwrap()
             .is_empty()

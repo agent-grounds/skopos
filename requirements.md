@@ -305,22 +305,30 @@ say what they included. No choice changes run reports.
 `graph --communities` groups the files of the kept pairs into communities of
 files read together, so a caller can judge a group rather than each pair
 ([§FS-analysis.6.1](requirements.md#61-sets-of-files)). Each kept pair is one undirected link whose weight is its
-support, the same in both directions; a file with no kept pair is in no
+support, the same in either direction; a file with no kept pair is in no
 community. The grouping is Louvain modularity at resolution 1, made
-deterministic. Every file starts in a community of its own, named by its path.
-Each file in turn, in path order, moves to the neighboring community whose
-modularity gain is highest, but only for a gain more than 10⁻¹² above staying,
-the community whose name sorts first winning ties; passes repeat until none
-moves. Each community then becomes one node under its name, with its inner
-links as a link to itself, and levels repeat until a level moves nothing.
+deterministic and exact. Every file starts in a community of its own, named by
+its path. Each file in turn, in path order, moves to the neighboring community
+whose modularity gain is strictly highest, staying and then the community whose
+name sorts first winning ties; every weight is a whole number, so gains are
+compared exactly and a tie is a tie. Passes repeat until none moves, and a
+community keeps the name it started with until they do. Each community is then
+split into the pieces its links connect, so no group holds two files that no
+chain of kept pairs inside it joins. The piece that holds the file a community
+is named after keeps the name, and any other piece is named after its file whose
+path sorts first, so every name is a member's path. Each piece becomes one node
+under its name, with its inner links as a link to itself, and levels repeat
+until a level moves nothing.
 
-The output's `communities` gives the files with a kept pair, the grouping's
-modularity, and each group of two or more files: its members sorted by path,
-its kept pairs and their summed support. Groups sort by members, descending,
-then summed support, descending, then members. It is null without
-`--communities`, and `related` never reports it. Modularity is a heuristic: a
-group is a set of files that these samples read together, not a dependency or
-a module, and another order of visit could group them differently.
+The output's `communities` holds `files`, how many files have a kept pair;
+`modularity`, the grouping's modularity with singletons included, 0 when no pair
+is kept; and `groups`, each community of two or more files with its `members`
+sorted by path, `links`, how many kept pairs join two members, and `support`,
+their summed support. Groups sort by members, descending, then summed support,
+descending, then members. The field is absent without `--communities`, and
+`related` never reports it. Modularity is a heuristic: a group is a set of files
+that these samples read together, not a dependency or a module, and another
+order of visit could group them differently.
 
 ## 3. Revision selection
 

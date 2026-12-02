@@ -166,7 +166,7 @@ pub(crate) struct Selection {
     #[arg(long, default_value_t = 1)]
     pub(crate) min_tasks: usize,
     /// Leave out pairs whose lift is lower.
-    #[arg(long, default_value_t = 0.0)]
+    #[arg(long, default_value_t = 0.0, allow_negative_numbers = true)]
     pub(crate) min_lift: f64,
 }
 

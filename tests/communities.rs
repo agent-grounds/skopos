@@ -122,20 +122,151 @@ fn no_pairs_make_no_communities() {
         (none.files, none.groups.len(), none.modularity),
         (0, 0, 0.0)
     );
-    let edge = |source: &str, target: &str| Edge {
+    let pair = communities::detect(&[edge("a", "b", 2), edge("b", "a", 2)]);
+    assert_eq!(pair.groups.len(), 1);
+    assert_eq!((pair.groups[0].links, pair.groups[0].support), (1, 2));
+    assert_eq!(
+        communities::detect(&[edge("b", "a", 2)]).groups,
+        pair.groups,
+        "one direction is the pair"
+    );
+}
+
+fn edge(source: &str, target: &str, support: usize) -> Edge {
+    Edge {
         source: source.into(),
         target: target.into(),
-        support: 2,
+        support,
         distinct_tasks: 1,
-        source_samples: 2,
-        target_samples: 2,
+        source_samples: support,
+        target_samples: support,
         conditional_probability: 1.0,
         jaccard: 1.0,
         lift: 1.0,
         next_step_support: 0,
         next_step_probability: 0.0,
+    }
+}
+
+fn detect(pairs: &[(&str, &str, usize)]) -> communities::Communities {
+    let edges: Vec<_> = pairs.iter().map(|(a, b, s)| edge(a, b, *s)).collect();
+    communities::detect(&edges)
+}
+
+fn groups(found: &communities::Communities) -> Vec<String> {
+    found.groups.iter().map(|g| g.members.join(" ")).collect()
+}
+
+/// Modularity from scratch: inner weight over total, less the squared degree share.
+fn modularity(pairs: &[(&str, &str, usize)], grouping: &[&[&str]]) -> f64 {
+    let total: usize = pairs.iter().map(|p| 2 * p.2).sum();
+    grouping
+        .iter()
+        .map(|group| {
+            let inside: usize = pairs
+                .iter()
+                .filter(|(a, b, _)| group.contains(a) && group.contains(b))
+                .map(|p| 2 * p.2)
+                .sum();
+            let degree: usize = pairs
+                .iter()
+                .map(|(a, b, s)| s * (group.contains(a) as usize + group.contains(b) as usize))
+                .sum();
+            inside as f64 / total as f64 - (degree as f64 / total as f64).powi(2)
+        })
+        .sum()
+}
+
+#[test]
+fn a_second_level_merges_communities() {
+    // Level one makes {a, c} and {b, e}; level two joins them through c and e.
+    let pairs = [("a", "c", 2), ("c", "e", 3), ("e", "b", 1)];
+    let found = detect(&pairs);
+    assert_eq!(groups(&found), ["a b c e"]);
+    assert_eq!(found.modularity, 0.0);
+}
+
+#[test]
+fn a_community_left_apart_is_split_into_its_connected_pieces() {
+    // Without the split, a leaves for i in the second level and {b, c, d, f} stays one
+    // group, though only b-f and c-d join its members.
+    let pairs = [
+        ("a", "b", 4),
+        ("a", "d", 2),
+        ("a", "g", 4),
+        ("a", "i", 5),
+        ("b", "f", 2),
+        ("c", "d", 1),
+        ("e", "h", 4),
+        ("g", "i", 4),
+        ("h", "i", 5),
+    ];
+    let found = detect(&pairs);
+    for group in &found.groups {
+        let mut reached = vec![group.members[0].as_str()];
+        let mut at = 0;
+        while at < reached.len() {
+            let node = reached[at];
+            for (a, b, _) in &pairs {
+                for (from, to) in [(a, b), (b, a)] {
+                    if *from == node
+                        && group.members.iter().any(|m| m == to)
+                        && !reached.contains(to)
+                    {
+                        reached.push(to);
+                    }
+                }
+            }
+            at += 1;
+        }
+        assert_eq!(
+            reached.len(),
+            group.members.len(),
+            "{:?} is not connected",
+            group.members
+        );
+    }
+    let grouping: Vec<Vec<&str>> = found
+        .groups
+        .iter()
+        .map(|g| g.members.iter().map(String::as_str).collect())
+        .collect();
+    let grouping: Vec<&[&str]> = grouping.iter().map(Vec::as_slice).collect();
+    assert!((found.modularity - modularity(&pairs, &grouping)).abs() < 1e-12);
+    assert!(found.modularity > 0.2076, "{}", found.modularity);
+}
+
+#[test]
+fn an_exact_tie_goes_to_the_name_that_sorts_first() {
+    // zz is linked once to each pair, whose totals are equal when it is visited.
+    let tie = |left: [&'static str; 2], right: [&'static str; 2]| {
+        let pairs = [
+            (left[0], left[1], 3),
+            (left[1], "zz", 1),
+            (right[0], right[1], 3),
+            (right[0], "zz", 1),
+        ];
+        let found = detect(&pairs);
+        let q = modularity(&pairs, &[&[left[0], left[1], "zz"], &[right[0], right[1]]]);
+        (groups(&found), (found.modularity - q).abs() < 1e-12)
     };
-    let pair = communities::detect(&[edge("a", "b"), edge("b", "a")]);
-    assert_eq!(pair.groups.len(), 1);
-    assert_eq!((pair.groups[0].links, pair.groups[0].support), (1, 2));
+    assert_eq!(
+        tie(["a", "b"], ["y", "z"]),
+        (vec!["a b zz".into(), "y z".into()], true)
+    );
+    // The same graph with the pairs' names swapped in order goes the other way.
+    assert_eq!(tie(["p", "q"], ["c", "d"]).0, ["c d zz", "p q"]);
+    // Gains that are equal in exact arithmetic but not in floating point.
+    let pairs = [
+        ("a", "b", 39881),
+        ("a", "c", 35683),
+        ("b", "p0", 1208),
+        ("b", "p1", 18937),
+        ("b", "p2", 4928),
+        ("c", "q0", 14692),
+        ("c", "q1", 936),
+        ("p0", "q0", 6522),
+    ];
+    let found = detect(&pairs);
+    assert_eq!(groups(&found), ["a b p1 p2", "c p0 q0 q1"]);
 }
