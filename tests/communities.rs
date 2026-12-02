@@ -270,3 +270,18 @@ fn an_exact_tie_goes_to_the_name_that_sorts_first() {
     let found = detect(&pairs);
     assert_eq!(groups(&found), ["a b p1 p2", "c p0 q0 q1"]);
 }
+
+#[test]
+fn the_piece_holding_a_communitys_namesake_keeps_its_name() {
+    // Renaming every piece after its first file instead groups these as [a b c f] [d e].
+    let pairs = [
+        ("a", "c", 4),
+        ("a", "d", 3),
+        ("a", "f", 4),
+        ("b", "c", 1),
+        ("c", "d", 4),
+        ("d", "e", 4),
+        ("d", "f", 1),
+    ];
+    assert_eq!(groups(&detect(&pairs)), ["b c d e", "a f"]);
+}

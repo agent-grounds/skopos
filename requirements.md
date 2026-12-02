@@ -314,9 +314,9 @@ name sorts first winning ties; every weight is a whole number, so gains are
 compared exactly and a tie is a tie. Passes repeat until none moves, and a
 community keeps the name it started with until they do. Each community is then
 split into the pieces its links connect, so no group holds two files that no
-chain of kept pairs inside it joins. The piece that holds the file a community
-is named after keeps the name, and any other piece is named after its file whose
-path sorts first, so every name is a member's path. Each piece becomes one node
+chain of kept pairs inside it joins. The piece that holds the node a community
+is named after keeps the name, and any other piece takes the name that sorts
+first among its nodes' names; a node's name is always one of its files' paths. Each piece becomes one node
 under its name, with its inner links as a link to itself, and levels repeat
 until a level moves nothing.
 
