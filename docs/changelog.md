@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The CI gates moved to grund 0.23.0 and fissile 0.11.3.
 - `clean.sh` at the repository root gives back the disk a checkout's builds
   took: it runs `cargo clean`, then removes every directory holding a valid
   `CACHEDIR.TAG`, such as a plan's scratch build under `panta/`. It is the clean
