@@ -6,6 +6,7 @@ use anyhow::{Context, Result};
 use clap::Parser;
 use cli::{Cli, Command, Selection};
 use serde_json::{Value, json};
+use skopos::sets::Sets;
 use skopos::{
     checkout, corpus, feedback, graph, parse_events, pi, praktor, praktor_import, praktor_map,
     preload, report, sections, splits, store, validation,
@@ -103,6 +104,11 @@ fn execute(cli: Cli) -> Result<Value> {
         } => return import_praktor(&cli.db, &file, complete, task, repository, agent, &moved),
         _ => {}
     }
+    // A set is checked against the classes before the ledger is read. §FS-analysis.6.1
+    let sets = match &cli.command {
+        Command::Preload { classes, sets, .. } => Sets::new(sets.clone(), &classes.classes())?,
+        _ => Sets::default(),
+    };
     let events = store::load(&cli.db)?;
     Ok(match cli.command {
         Command::Reads { run } => {
@@ -149,7 +155,7 @@ fn execute(cli: Cli) -> Result<Value> {
             scope,
             evidence,
             classes,
-            sets,
+            sets: _,
             early,
             min_samples,
             limit,
@@ -157,7 +163,7 @@ fn execute(cli: Cli) -> Result<Value> {
             let options = preload::Options {
                 evidence: evidence.into(),
                 classes: classes.classes(),
-                sets: skopos::sets::Sets::parse(&sets)?,
+                sets,
                 early,
                 min_samples,
                 limit,

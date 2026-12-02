@@ -4,6 +4,7 @@
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use skopos::classes::{Class, Classes};
 use skopos::selection::{Agents, Evidence, Revisions, Scope};
+use skopos::sets::Member;
 use std::path::PathBuf;
 
 #[derive(Parser)]
@@ -91,10 +92,10 @@ pub(crate) enum Command {
         evidence: EvidenceArg,
         #[command(flatten)]
         classes: ClassArgs,
-        /// Put PATH, spelled as counted, in the set NAME; repeatable. Reports the samples
-        /// that read at least k members, for every k.
-        #[arg(long = "set", value_name = "NAME=PATH")]
-        sets: Vec<String>,
+        /// Put PATH, spelled as --class counts it, in the set NAME; repeatable. Reports the
+        /// samples that read at least k members, for every k.
+        #[arg(long = "set", value_name = "NAME=PATH", value_parser = Member::parse)]
+        sets: Vec<Member>,
         /// A first read at or before this logical step is early.
         #[arg(long, default_value_t = 5)]
         early: u64,
