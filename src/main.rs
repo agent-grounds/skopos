@@ -91,7 +91,7 @@ enum Command {
         #[arg(long)]
         limit: Option<usize>,
     },
-    /// How widely and early runs read each file: shared-prefix candidates, not savings.
+    /// How widely and early sessions read each file: shared-prefix candidates, not savings.
     Preload {
         #[command(flatten)]
         scope: ScopeArgs,

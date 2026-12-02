@@ -44,9 +44,11 @@ snapshot is safe and adds no duplicate events. [§FS-ledger.1](requirements.md#1
   repository's completed runs, for every agent or those `--agent` selects.
 - A `preload` report: per file, the share of sessions that read it, its first
   read's step and how often that came early, and the bytes its reads returned.
-  These are candidates for a shared context prefix, not savings.
-- Separate agent/session/model/epoch samples, optional requested/delivered ranges
-  and Grund section references, and explicit provenance and missing values.
+  These are candidates for a shared context prefix, not savings. Its sample is
+  a whole session, where `graph` separates models and epochs.
+- Separate agent/session/model/epoch samples for associations, optional
+  requested/delivered ranges and Grund section references, and explicit
+  provenance and missing values.
 - An end-of-task feedback prompt and `split-candidates` report for agent-nominated
   unused spans, kept separate from measured reads. [§FS-feedback](requirements.md#fs-feedback-agent-reported-unused-spans)
 

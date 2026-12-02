@@ -81,7 +81,7 @@ recorded events; `files RUN` and `report RUN` produce a run report; `compare A B
 reports and descriptive differences. `status` lists stored runs and completion.
 `related PATH` and `graph` emit the associations defined below, `corpus`
 sums run reports across a repository's runs, and `preload` reports how widely
-and early runs read each file. All successful
+and early sessions read each file. All successful
 commands emit one JSON object with a versioned `schema`. Errors go to stderr
 with nonzero exit. No command changes agent behavior or contacts a network.
 `split-candidates FILE` joins agent feedback to the ledger without changing it.
@@ -347,34 +347,46 @@ samples or runs, without inventing observations. [§FS-events.3](requirements.md
 
 `preload --repository REPO`, with a revision selection, optional agents, and an
 evidence selection ([§FS-analysis.2.1](requirements.md#21-evidence-selection)), emits `skopos.preload.v1`: how widely and how
-early the selected samples read each file. These are the observations a caller
+early the selected sessions read each file. These are the observations a caller
 weighs before placing a file in a context prefix the samples would share; the
 report claims no saving, since that depends on prices, on where the prefix
 sits, on how often the file changes, and on task outcomes, none of which it
 measures. [§GOAL-utility](docs/goals.md#goal-utility-useful-decisions-before-a-larger-service)
 
 The sample unit is one run/agent/session of a completed run: a context lineage,
-whose epochs keep the prefix a compaction leaves in place. Every selected
-lineage is a sample, including one with no counted read, since a context that
-never read a file is evidence against preloading it. In each sample a file's
-first step is the lowest step of its counted reads. A sample's last step is the
-highest step of any of its reads, edits or context resets: a lower bound on its
-length, since a step without an observation leaves no event. Steps are logical
-steps, a tool batch or a context boundary; they approximate provider calls only
-where an adapter takes one step per call.
+whose epochs keep the prefix a compaction leaves in place, and whose model
+changes, which separate graph samples ([§FS-events.1](requirements.md#1-identity-and-scope)), still read the prefix
+placed in it. Each selected lineage with a read, edit, context reset or import
+summary is a sample, including one with no counted read of any file; a run's
+seal makes none, under whatever session it was recorded. So the number of
+samples does not depend on the evidence selection, while how many of them read
+a file does: under a narrower selection a share is a lower bound, since a
+session may have read the file through a shell command or an unsupported tool
+([§FS-events.3](requirements.md#3-completion-and-coverage)).
 
-For each file read by at least `--min-samples` samples (default 2), report the
-samples that read it and their share of all samples, its distinct tasks and
-reads, its first steps' minimum, median and maximum, and `early_samples`, those
-whose first step is at most `--early N` (default 5), with their share of the
-samples that read it. Report its known returned bytes summed, the largest known
-in one read, and reads of unknown size. The largest read is a lower bound on
-what the file carried at some revision, not its size: the ledger holds no file
+In each sample, a file's first step is the lowest step of its counted reads.
+A sample's last step is the highest step of any of its reads, counted or not,
+edits or context resets: a lower bound on its length, since a step without an
+observation leaves no event. A sample with none of these has no last step.
+Steps are the importer's logical steps: one per selected Pi branch entry
+([§FS-pi.1](requirements.md#1-tree-selection)), or one per praktor step, an issuing response or a whole turn
+by praktor's step unit, and one per context event ([§FS-praktor.3](requirements.md#3-observations)). They
+compare only within one adapter and step unit.
+
+For each file whose counted reads come from at least `--min-samples` samples
+(default 2), report those samples and their share of all samples, its distinct
+tasks and counted reads, its first steps' minimum, median and maximum, and
+`early_samples`, those whose first step is at most `--early N` (default 5),
+with their share of the samples that read it. Report the counted reads' known
+returned bytes summed, the largest of them, and how many had none. A returned
+text may carry line numbers or a wrapper and may cover part of the file, so the
+largest is neither the file's size nor a bound on it; the ledger holds no file
 contents, and skopos opens none. For the report, give the samples, distinct
-tasks, the last steps' minimum, median and maximum, and `distinct_files`, the
-files read before the minimum and the limit. Sort by samples descending, median
-first step ascending, then path; an optional positive `--limit N` keeps the first
-N. `--early`, `--min-samples` and `--limit` must be positive.
+tasks, the last steps' minimum, median and maximum over the
+`stepped_samples` that have one, and `distinct_files`, the files read before
+the minimum and the limit. Sort by samples descending, median first step
+ascending, then path; an optional positive `--limit N` keeps the first N.
+`--early`, `--min-samples` and `--limit` must be positive.
 
 # FS-feedback: agent-reported unused spans
 

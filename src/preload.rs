@@ -70,7 +70,9 @@ pub struct Preload {
     pub interpretation: &'static str,
     pub samples: usize,
     pub distinct_tasks: usize,
+    /// Over the samples with a read, edit or reset, `stepped_samples` of them.
     pub last_step: Option<Spread>,
+    pub stepped_samples: usize,
     pub early_steps: u64,
     pub min_samples: usize,
     pub distinct_files: usize,
@@ -93,6 +95,17 @@ struct Reads {
     missing: u64,
 }
 
+/// The lineage an event makes a sample of: a run's seal, under whatever session
+/// sealed it, makes none. §FS-analysis.6
+pub(crate) fn lineage(event: &Event) -> Option<(&str, &str, &str)> {
+    let sealed = matches!(event.data, EventData::RunEnd { .. });
+    (!sealed).then_some((
+        event.run_id.as_str(),
+        event.agent_id.as_str(),
+        event.session_id.as_str(),
+    ))
+}
+
 pub fn report(events: &[Event], scope: &Scope, options: &Options) -> Result<Preload> {
     ensure!(options.early > 0, "early steps must be positive");
     ensure!(options.min_samples > 0, "minimum samples must be positive");
@@ -110,11 +123,9 @@ pub fn report(events: &[Event], scope: &Scope, options: &Options) -> Result<Prel
         }
         revisions.insert(event.revision.clone());
         // A lineage with no counted read is still a sample that did without. §FS-analysis.6
-        let key = (
-            event.run_id.as_str(),
-            event.agent_id.as_str(),
-            event.session_id.as_str(),
-        );
+        let Some(key) = lineage(event) else {
+            continue;
+        };
         let sample = samples.entry(key).or_default();
         sample.task = &event.task_id;
         let observed = match &event.data {
@@ -193,13 +204,15 @@ pub fn report(events: &[Event], scope: &Scope, options: &Options) -> Result<Prel
         sample_unit: "run/agent/session",
         interpretation: "How widely and early samples read each file; candidates for a shared \
             context prefix, not savings, which depend on prices, prefix placement, churn and \
-            outcomes this report does not measure. Steps are logical steps, not provider calls.",
+            outcomes this report does not measure. Steps are the importer's logical steps, \
+            comparable only within one adapter and step unit.",
         distinct_tasks: samples
             .values()
             .map(|s| s.task)
             .collect::<BTreeSet<_>>()
             .len(),
         last_step: Spread::of(samples.values().filter_map(|s| s.last).collect()),
+        stepped_samples: samples.values().filter(|s| s.last.is_some()).count(),
         samples: total,
         early_steps: options.early,
         min_samples: options.min_samples,
