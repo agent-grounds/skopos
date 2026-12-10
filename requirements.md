@@ -211,8 +211,10 @@ access, path and requested range:
 
 A new praktor step, or a context event, takes the next logical step. An event's
 timestamp is its `returned_at`, else `called_at` or `at`. An undated event takes
-the last instant before it in its session, else the next one, else the rhei
-header's `started`. The model is the call's, else the header's.
+the last instant before it in its session, the rhei header's `started` counting
+as the first; before any, it takes the session's first instant, which no event
+added later changes. So an event keeps its instant as an unsealed session grows
+([§FS-praktor.4](requirements.md#4-coverage-and-completion)). The model is the call's, else the header's.
 
 ## 4. Coverage and completion
 

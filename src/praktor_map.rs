@@ -111,7 +111,8 @@ fn provenance(subject: &praktor::Subject) -> Result<Provenance> {
     })
 }
 
-/// Each event's instant; an undated one borrows its neighbour's, else rhei's start. §FS-praktor.3
+/// Each event's instant: an undated one takes the last before it, rhei's start
+/// counting as the first, else the session's first, which growth never changes. §FS-praktor.3
 fn instants(session: &Session) -> Option<(Vec<String>, Option<String>)> {
     let own: Vec<_> = session
         .items
@@ -126,7 +127,7 @@ fn instants(session: &Session) -> Option<(Vec<String>, Option<String>)> {
         .rhei
         .as_ref()
         .and_then(|r| r.started.as_ref());
-    let mut last = own.iter().flatten().next().copied().or(started);
+    let mut last = started.or_else(|| own.iter().flatten().next().copied());
     let mut filled = Vec::with_capacity(own.len());
     for instant in own {
         last = instant.or(last);

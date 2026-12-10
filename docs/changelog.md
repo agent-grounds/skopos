@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `import-praktor` dates a session's undated first events by rhei's start
+  before the session's first instant, so an unsealed session whose first event
+  is undated imports again as it grows instead of conflicting with itself.
 - `import-pi` reads a path as Pi's tools resolve it: a leading `@` is dropped
   and a Unicode space reads as a space, so `@src/a.rs` is `src/a.rs`. A path
   Pi expands from the home directory (`~/…`) is a coverage gap rather than a

@@ -286,6 +286,43 @@ fn sessions_without_a_checkout_repository_directory_or_instant_are_reported() {
     assert_eq!(reasons(&site.import(&never, &["--complete"])), ["undated"]);
 }
 
+/// A leading undated event keeps rhei's start as its session grows. §FS-praktor.3 §FS-praktor.4
+#[test]
+fn an_undated_first_event_keeps_its_instant_as_the_session_grows() {
+    let site = Site::new();
+    // The fixture's one undated call, made a read of a file in the checkout.
+    let undated = site
+        .stream("tool-undated.log.events.jsonl")
+        .replace("\"access\":\"search\"", "\"access\":\"read\"")
+        .replace(
+            &format!("\"path\":\"{}\"", site.root),
+            &format!("\"path\":\"{}/README.md\"", site.root),
+        );
+    let lines: Vec<_> = undated.lines().collect();
+    let first = site.import(&undated, &[]);
+    assert_eq!(first["inserted"], 1);
+    let dated = lines[1]
+        .replace("toolu_fx_n01", "toolu_fx_n02")
+        .replace("msg_fx_n01", "msg_fx_n02")
+        .replace(
+            "\"returned_at\":null",
+            "\"returned_at\":\"2026-11-20T11:05:01Z\"",
+        );
+    let grown = [lines[0], lines[1], &dated, lines[2]].join("\n");
+    let output = site.import(&grown, &[]);
+    assert_eq!(
+        (&output["inserted"], &output["duplicates"]),
+        (&json!(1), &json!(1))
+    );
+    let run = output["sessions"][0]["run_id"].as_str().unwrap();
+    let instants: Vec<_> = site
+        .events(run)
+        .iter()
+        .map(|e| e["timestamp"].as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(instants, ["2026-11-20T11:00:00Z", "2026-11-20T11:05:01Z"]);
+}
+
 #[test]
 fn a_remote_url_is_reduced_to_its_owner_and_name() {
     use skopos::checkout::repository_of;
