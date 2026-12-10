@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- `import-pi` reads an offset of 0 from line 1, as Pi does, and counts a read
+  whose offset or limit names no line range as a coverage gap instead of
+  refusing the session.
 - `graph` and `related` take `--min-tasks N` and `--min-lift X`, which leave
   out pairs read in fewer distinct tasks or with a lower lift. `graph
   --communities` groups the kept pairs' files by deterministic Louvain

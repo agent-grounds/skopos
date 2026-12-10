@@ -125,6 +125,47 @@ fn failed_external_nontext_and_unmatched_results_are_coverage_gaps() {
     }
 }
 
+/// Offset 0 reads from line 1, as Pi reads it; a range Pi names no lines of is a gap. §FS-pi.2
+#[test]
+fn offset_zero_starts_at_line_one_and_an_unusable_range_is_a_coverage_gap() {
+    let values: Vec<Value> = PI
+        .lines()
+        .take(4)
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    let with = |offset: Value, limit: Value| {
+        let mut changed = values.clone();
+        let arguments = &mut changed[2]["message"]["content"][0]["arguments"];
+        arguments["offset"] = offset;
+        arguments["limit"] = limit;
+        pi::parse(Cursor::new(lines(&changed)), &pi_options()).unwrap()
+    };
+    let events = with(json!(0), json!(3));
+    let EventData::Read(read) = &events[0].data else {
+        panic!("expected read");
+    };
+    assert_eq!(
+        read.requested,
+        Some(RequestedRange {
+            start: 1,
+            end: Some(3)
+        })
+    );
+    for (offset, limit) in [
+        (json!(-3), json!(2)),
+        (json!(2.5), json!(2)),
+        (json!(1), json!(0)),
+        (json!(1), json!(-1)),
+        (json!(u64::MAX), json!(2)),
+    ] {
+        let events = with(offset.clone(), limit.clone());
+        let profile = report::run(&events, "native").unwrap();
+        assert_eq!(profile.totals.reads, 0, "{offset} {limit}");
+        assert_eq!(profile.import_coverage[0].unsupported_tool_results, 1);
+        assert!(profile.complete, "the session still imports");
+    }
+}
+
 #[test]
 fn eof_does_not_seal_a_run_and_unbounded_requests_preserve_offsets() {
     let mut options = pi_options();

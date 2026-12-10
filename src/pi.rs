@@ -222,7 +222,7 @@ pub fn parse(reader: impl BufRead, options: &Options) -> Result<Vec<Event>> {
                         }
                         let supported = if let Some(call) = call {
                             if message.get("isError").and_then(Value::as_bool) == Some(false) {
-                                match pi_tools::result(&call, message, &builder.cwd)? {
+                                match pi_tools::result(&call, message, &builder.cwd) {
                                     Some(data) => {
                                         if matches!(data, EventData::Read(_)) {
                                             coverage.recognized_reads += 1;

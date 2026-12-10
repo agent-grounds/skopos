@@ -104,7 +104,8 @@ Session control entries can be ignored; they remain part of tree traversal.
 ## 2. Tool results
 
 Pair successful `read` results with earlier assistant `toolCall` blocks and
-their requested path/offset/limit. Only one plain text result block is supported.
+their requested path/offset/limit. An offset of 0 starts at line 1, as Pi reads
+it. Only one plain text result block is supported.
 Hash and count the actual returned text, including any wrapper or footer. Never
 read the current source file to reconstruct an old read. Preserve requested
 ranges when bounded; leave delivered ranges unknown. Preserve native truncation
@@ -112,8 +113,10 @@ metadata when provided; otherwise truncation is unknown. Capture is recorded
 `native_transcript` at `tool_returned` exposure, not confirmed model submission.
 
 Successful paired `edit` and `write` results invalidate prior reads. Failed
-results and unsupported tools, lexically external paths, unmatched results, and nontext
-reads are counted as coverage gaps and omitted from read associations. In
+results and unsupported tools, lexically external paths, unmatched results, nontext
+reads, and reads whose offset or limit names no line range (an offset that is not a
+nonnegative integer, a limit that is not a positive one) are counted as coverage
+gaps and omitted from read associations; none refuses the session. In
 particular arbitrary `bash` output and images are not parsed as file reads.
 Path normalization is lexical; it does not resolve symlinks or verify which
 physical file a custom tool opened. Tool calls from the same assistant message share a logical step, so their result
