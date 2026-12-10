@@ -191,6 +191,12 @@ pub fn place(
             placed.push(event);
             continue;
         }
+        // A sealed run refuses a later header, with its sealed ones or without. §FS-praktor.5
+        ensure!(
+            !sealed.contains(run),
+            "run {run} is sealed: event {} follows its end",
+            crate::validation::origin(&event)
+        );
         // A run keeps one agent. §FS-praktor.2
         let agent = *tail.agent.get_or_insert(original.agent_id.as_str());
         ensure!(

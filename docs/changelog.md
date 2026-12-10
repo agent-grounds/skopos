@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `import-praktor` refuses a later header of a sealed run as an event after
+  its end, also when the stream still holds the headers the run was sealed
+  with, as it does when praktor reads the account again. That refusal said
+  `conflicting event ID`, as if a log had changed under the run.
 - `import-praktor` reports a session run in a repository's `.git` directory,
   or in a bare repository, as `not_a_checkout`. Git answers there, so such a
   session was attributed to a worktree that was the `.git` directory itself,

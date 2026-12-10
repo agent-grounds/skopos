@@ -263,7 +263,8 @@ The run is whole when every header naming it is whole and mapped and the stream
 holds every event the ledger holds for it. Only a whole run is sealed, once,
 after its last header, with one summary counting all of its headers; each header
 reports the run's seal. A run sealed before a later header arrived refuses it,
-as an event after a seal is refused ([§FS-ledger.1](requirements.md#1-import-and-persistence)). A refusal names the session
+as an event after a seal is refused ([§FS-ledger.1](requirements.md#1-import-and-persistence)), whether or not the stream
+still holds the headers it was sealed with. A refusal names the session
 and run it concerns, not only an event ID.
 
 # FS-analysis: descriptive context profiles

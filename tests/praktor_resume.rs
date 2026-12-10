@@ -150,15 +150,19 @@ fn a_header_after_a_seal_or_under_another_agent_is_refused_by_session() {
     let site = Site::new();
     site.import(&stream(&first(&site), 1), &["--complete"]);
     let before = site.events(SESSION);
+    // The later header alone, or with the sealed one, as praktor reads the account again.
     let resumed_only = stream(&resumed(&site), 1);
-    let refused = site.skopos(&["import-praktor", "-"], Some(&resumed_only));
-    assert!(
-        !refused.ok
-            && refused.err.contains(&format!("run {SESSION} is sealed"))
-            && refused.err.contains(&format!("in session {SESSION}")),
-        "{}",
-        refused.err
-    );
+    let both = stream(&[first(&site), resumed(&site)].concat(), 2);
+    for later in [resumed_only, both] {
+        let refused = site.skopos(&["import-praktor", "-", "--complete"], Some(&later));
+        assert!(
+            !refused.ok
+                && refused.err.contains(&format!("run {SESSION} is sealed"))
+                && refused.err.contains(&format!("in session {SESSION}")),
+            "{}",
+            refused.err
+        );
+    }
     let other = site.skopos(
         &["import-praktor", "-", "--agent", "review"],
         Some(&stream(&first(&site), 1)),
