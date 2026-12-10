@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A colon inside a file name, as in `docs/notes:2026.md`, is part of a
+  repository path: `import` accepts it, and `import-pi` and `import-praktor`
+  record the read instead of counting it as a gap or outside the worktree.
+  Only a path that opens with a drive (`C:`) or a URI scheme (`scheme://`) is
+  still refused.
 - `import-pi` reads an offset of 0 from line 1, as Pi does, and counts a read
   whose offset or limit names no line range as a coverage gap instead of
   refusing the session.

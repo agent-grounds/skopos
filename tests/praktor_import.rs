@@ -129,6 +129,23 @@ fn reads_keep_ranges_and_digests_only_where_praktor_vouches_for_them() {
     assert_eq!(report["import_coverage"][0]["selected_entries"], 21);
 }
 
+/// A colon inside a file name keeps a path in the worktree. §FS-events.2 §FS-praktor.3
+#[test]
+fn a_colon_in_a_file_name_is_a_read_in_the_worktree() {
+    let site = Site::new();
+    let stream = site
+        .stream(READ)
+        .replace("/notes/plan.md", "/notes/plan:v2.md");
+    let output = site.import(&stream, &["--complete"]);
+    let observed = &session(&output)["observed"];
+    assert_eq!(
+        (&observed["recorded_reads"], &observed["outside"]),
+        (&json!(8), &json!(0))
+    );
+    let events = site.events(READ_SESSION);
+    assert_eq!(reads(&events, "notes/plan:v2.md").len(), 1);
+}
+
 #[test]
 fn a_file_imports_what_stdin_did_and_a_reimport_adds_nothing() {
     let site = Site::new();

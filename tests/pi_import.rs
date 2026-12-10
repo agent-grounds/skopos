@@ -166,6 +166,32 @@ fn offset_zero_starts_at_line_one_and_an_unusable_range_is_a_coverage_gap() {
     }
 }
 
+/// A colon inside a name is a repository path; a URL is no lexical path. §FS-events.2
+#[test]
+fn a_colon_in_a_file_name_is_read_and_a_url_is_a_coverage_gap() {
+    let values: Vec<Value> = PI
+        .lines()
+        .take(4)
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    for (path, recorded) in [
+        ("docs/notes:2026.md", Some("docs/notes:2026.md")),
+        ("/demo/repo/notes:2026.md", Some("notes:2026.md")),
+        ("file:///demo/repo/docs/spec.md", None),
+    ] {
+        let mut changed = values.clone();
+        changed[2]["message"]["content"][0]["arguments"]["path"] = json!(path);
+        let events = pi::parse(Cursor::new(lines(&changed)), &pi_options()).unwrap();
+        let profile = report::run(&events, "native").unwrap();
+        let files: Vec<_> = profile.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(files, recorded.into_iter().collect::<Vec<_>>(), "{path}");
+        assert_eq!(
+            profile.import_coverage[0].unsupported_tool_results,
+            u64::from(recorded.is_none())
+        );
+    }
+}
+
 #[test]
 fn eof_does_not_seal_a_run_and_unbounded_requests_preserve_offsets() {
     let mut options = pi_options();

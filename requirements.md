@@ -23,8 +23,9 @@ A `read` carries a normalized repository-relative path, optional requested and
 delivered line ranges (one-based, inclusive), optional Grund ID/section, optional
 returned-text byte count, optional SHA-256 fingerprint, optional estimated
 tokens, provenance, and a tri-state truncation flag. Unknown is never zero.
-Paths must have no leading slash, backslash, empty, `.` or `..` components.
-Ranges must be ordered and nonempty. A requested range may have a null end for
+Paths must have no leading slash, backslash, empty, `.` or `..` components, and
+must not open with a drive (`C:`) or a URI scheme (`scheme://`); any other colon
+is part of a file name. Ranges must be ordered and nonempty. A requested range may have a null end for
 an unbounded read; delivered ranges always have a known end. Hashes use 64
 lowercase hexadecimal digits.
 No content, prompt, raw tool arguments, or arbitrary metadata fields are stored.

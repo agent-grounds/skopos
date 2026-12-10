@@ -5,17 +5,31 @@ use anyhow::{Context, Result, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
+/// A drive (`C:`) or a URI scheme (`scheme://`) opens no repository path; any
+/// other colon is part of a file name. §FS-events.2
+fn foreign(path: &str) -> bool {
+    let first = path.split('/').next().unwrap_or_default();
+    let drive = matches!(first.as_bytes(), [letter, b':', ..] if letter.is_ascii_alphabetic());
+    let uri = path.split_once("://").is_some_and(|(scheme, _)| {
+        scheme.starts_with(|c: char| c.is_ascii_alphabetic())
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c))
+    });
+    drive || uri
+}
+
 pub fn relative_path(path: &str) -> Result<()> {
     ensure!(
         !path.is_empty() && !path.contains('\\'),
         "path must be repository-relative POSIX text"
     );
+    ensure!(!foreign(path), "path must not be a drive path or URI");
     ensure!(
         !path.chars().any(char::is_control)
             && path.split('/').all(|part| !matches!(part, "" | "." | "..")),
         "path must be normalized and repository-relative"
     );
-    ensure!(!path.contains(':'), "path must not be a drive path or URI");
     Ok(())
 }
 
@@ -40,6 +54,10 @@ pub(crate) fn lexical_absolute(path: &str) -> Option<Vec<&str>> {
 /// `path`, joined to `cwd` when relative, as a path relative to `cwd`; `None` when
 /// it lies outside `cwd` or is `cwd` itself. Lexical: no symlink is resolved. §FS-pi.2
 pub(crate) fn local_path(cwd: &str, path: &str) -> Option<String> {
+    // A URI's `//` would collapse in the lexical walk below.
+    if foreign(path) {
+        return None;
+    }
     let absolute = if path.starts_with('/') {
         path.to_string()
     } else {

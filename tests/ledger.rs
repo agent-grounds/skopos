@@ -67,6 +67,8 @@ fn reject_unknown_fields_and_false_evidence() {
         "a//b",
         "a\\b",
         "C:/x",
+        "c:x",
+        "https://example.invalid/x",
         "",
     ] {
         assert!(skopos::validation::event(&read("run", 1, path)).is_err());
@@ -84,6 +86,22 @@ fn reject_unknown_fields_and_false_evidence() {
     data.truncated = Some(true);
     data.delivered = Some(LineRange { start: 1, end: 10 });
     assert!(skopos::validation::event(&invalid).is_err());
+}
+
+/// Only a drive or a URI scheme makes a colon foreign to a repository path. §FS-events.2
+#[test]
+fn a_colon_inside_a_file_name_is_a_repository_path() {
+    for path in ["docs/notes:2026.md", "notes:2026.md", "ab:c", "a/C:/x"] {
+        let checked = skopos::validation::event(&read("run", 1, path));
+        assert!(checked.is_ok(), "{path}: {checked:?}");
+    }
+    let refused = skopos::validation::event(&read("run", 1, "https://example.invalid/x"));
+    assert!(
+        refused
+            .unwrap_err()
+            .to_string()
+            .contains("drive path or URI")
+    );
 }
 
 #[test]
