@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `import-praktor` reports a session run in a repository's `.git` directory,
+  or in a bare repository, as `not_a_checkout`. Git answers there, so such a
+  session was attributed to a worktree that was the `.git` directory itself,
+  and files such as `config` were recorded as repository files.
 - A refused `import`, `import-pi` or `import-praktor` creates no ledger where
   there was none. The schema was written before the batch was judged, so a
   first import refused for its ordering or a conflicting event ID left an

@@ -129,10 +129,15 @@ impl Resolver {
         let facts = if !Path::new(located).is_dir() {
             Err("missing_directory")
         } else {
-            match git(located, &["rev-parse", "--show-prefix"]) {
+            // Git answers in a `.git` directory or a bare repository: no worktree. §FS-praktor.2
+            let answer = git(
+                located,
+                &["rev-parse", "--is-inside-work-tree", "--show-prefix"],
+            );
+            match answer.as_deref().and_then(|a| a.strip_prefix("true")) {
                 None => Err("not_a_checkout"),
                 Some(prefix) => Ok(Facts {
-                    prefix,
+                    prefix: prefix.trim_start_matches('\n').to_string(),
                     origin: git(located, &["config", "--get", "remote.origin.url"]),
                     head: git(located, &["rev-parse", "--verify", "-q", "HEAD"]),
                 }),

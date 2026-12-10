@@ -188,7 +188,9 @@ agent, as it keeps one revision: importing a stored session again under another
 `--agent`, or without the one it was stored under, is a conflict, refused as a
 whole. A session whose directory is unknown, outside a git worktree, or without
 a repository imports nothing, and neither does one with no instant at all
-([§FS-praktor.3](requirements.md#3-observations)); each is reported.
+([§FS-praktor.3](requirements.md#3-observations)); each is reported. A
+repository's `.git` directory, anything in it, and a bare repository lie outside
+every worktree, though git answers in them.
 
 ## 3. Observations
 

@@ -286,6 +286,26 @@ fn sessions_without_a_checkout_repository_directory_or_instant_are_reported() {
     assert_eq!(reasons(&site.import(&never, &["--complete"])), ["undated"]);
 }
 
+/// Git answers in a `.git` directory and a bare repository, neither a worktree. §FS-praktor.2
+#[test]
+fn a_git_directory_or_a_bare_repository_is_not_a_checkout() {
+    let site = Site::new();
+    let bare = format!("{}.git", site.root);
+    git(
+        site.dir.path(),
+        &["clone", "-q", "--bare", &site.root, &bare],
+    );
+    let stream = site.stream(READ);
+    let cwd = format!("\"cwd\":\"{}\"", site.root);
+    let git_dir = format!("{}/.git", site.root);
+    for dir in [format!("{git_dir}/refs"), git_dir, bare] {
+        let moved = stream.replacen(&cwd, &format!("\"cwd\":\"{dir}\""), 1);
+        let output = site.import(&moved, &[]);
+        assert_eq!(reasons(&output), ["not_a_checkout"], "{dir}");
+        assert_eq!(output["sessions"], json!([]), "{dir}");
+    }
+}
+
 /// A leading undated event keeps rhei's start as its session grows. §FS-praktor.3 §FS-praktor.4
 #[test]
 fn an_undated_first_event_keeps_its_instant_as_the_session_grows() {
