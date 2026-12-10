@@ -237,7 +237,11 @@ pub fn session(
                     // A compaction, a clear, or a boundary of a kind not known yet.
                     b.epoch += 1;
                     seen.context_resets += 1;
-                    b.push(("boundary", id, &context.id), at, EventData::ContextReset);
+                    b.push(
+                        ("boundary", id, &context.id),
+                        at,
+                        EventData::ContextReset {},
+                    );
                     continue;
                 }
                 for file in &context.subjects {

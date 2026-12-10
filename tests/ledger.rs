@@ -60,6 +60,21 @@ fn reject_unknown_fields_and_false_evidence() {
         value["data"][field] = serde_json::json!("must not enter ledger");
         assert!(parse_events(Cursor::new(serde_json::to_vec(&value).unwrap())).is_err());
     }
+    // Every data variant refuses an extra field, a payload-free reset too. §FS-events
+    for data in [
+        r#"{"kind":"context_reset","prompt":"must not enter ledger"}"#,
+        r#"{"kind":"run_end","outcome":"passed","notes":"x"}"#,
+        r#"{"kind":"edit","path":"a.rs","diff":"x"}"#,
+    ] {
+        let mut value = serde_json::to_value(&event).unwrap();
+        value["data"] = serde_json::from_str(data).unwrap();
+        let line = serde_json::to_vec(&value).unwrap();
+        assert!(parse_events(Cursor::new(line)).is_err(), "{data}");
+    }
+    let mut reset = serde_json::to_value(&event).unwrap();
+    reset["data"] = serde_json::json!({"kind":"context_reset"});
+    let parsed = parse_events(Cursor::new(serde_json::to_vec(&reset).unwrap())).unwrap();
+    assert_eq!(serde_json::to_value(&parsed[0]).unwrap(), reset);
     for path in [
         "../secret",
         "/tmp/file",

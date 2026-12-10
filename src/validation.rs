@@ -230,7 +230,7 @@ pub fn history(events: &[Event]) -> Result<()> {
                 "sequence/step does not advance in {}",
                 current.event_id
             );
-            let valid_epoch = if matches!(current.data, EventData::ContextReset) {
+            let valid_epoch = if matches!(current.data, EventData::ContextReset {}) {
                 current.epoch > previous.epoch
             } else {
                 current.epoch == previous.epoch

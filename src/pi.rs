@@ -87,7 +87,7 @@ impl Builder<'_> {
         let kind = match &data {
             EventData::Read(_) => "read",
             EventData::Edit { .. } => "edit",
-            EventData::ContextReset => "reset",
+            EventData::ContextReset {} => "reset",
             EventData::ImportSummary(_) => "summary",
             EventData::RunEnd { .. } => "end",
         };
@@ -174,7 +174,7 @@ pub fn parse(reader: impl BufRead, options: &Options) -> Result<Vec<Event>> {
             "compaction" | "branch_summary" => {
                 builder.epoch += 1;
                 calls.clear();
-                builder.push(id, timestamp, step, EventData::ContextReset);
+                builder.push(id, timestamp, step, EventData::ContextReset {});
             }
             "message" => {
                 let message = &entry["message"];

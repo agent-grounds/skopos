@@ -28,10 +28,15 @@ pub struct Event {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum EventData {
     Read(Read),
-    Edit { path: String },
-    ContextReset,
+    Edit {
+        path: String,
+    },
+    /// A struct variant, so `deny_unknown_fields` refuses a payload a unit one would drop. §FS-events
+    ContextReset {},
     ImportSummary(Coverage),
-    RunEnd { outcome: Outcome },
+    RunEnd {
+        outcome: Outcome,
+    },
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]

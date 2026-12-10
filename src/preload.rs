@@ -159,7 +159,7 @@ pub fn report(events: &[Event], scope: &Scope, options: &Options) -> Result<Prel
                 }
                 true
             }
-            EventData::Edit { .. } | EventData::ContextReset => true,
+            EventData::Edit { .. } | EventData::ContextReset {} => true,
             EventData::ImportSummary(_) | EventData::RunEnd { .. } => false,
         };
         if observed {

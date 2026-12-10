@@ -32,7 +32,7 @@ fn rereads_respect_edits_compaction_agents_and_ranges() {
     let after_edit = read("run", 4, "a.rs");
     let mut reset = read("run", 5, "a.rs");
     reset.epoch = 1;
-    reset.data = EventData::ContextReset;
+    reset.data = EventData::ContextReset {};
     let mut after_reset = read("run", 6, "a.rs");
     after_reset.epoch = 1;
     let mut child = read("run", 1, "a.rs");

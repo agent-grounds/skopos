@@ -111,7 +111,7 @@ pub fn summarize(events: &[Event], scope: &Scope, limit: Option<usize>) -> Resul
             }
             EventData::Edit { path } => rereads.edit(event, path),
             EventData::ImportSummary(summary) => add_coverage(&mut coverage, summary)?,
-            EventData::ContextReset | EventData::RunEnd { .. } => {}
+            EventData::ContextReset {} | EventData::RunEnd { .. } => {}
         }
     }
     let mut files: Vec<_> = files

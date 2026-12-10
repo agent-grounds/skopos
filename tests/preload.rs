@@ -191,7 +191,7 @@ fn lineages() -> Vec<Event> {
         event
     };
     let mut reset = read("multi", 2, "a");
-    reset.data = EventData::ContextReset;
+    reset.data = EventData::ContextReset {};
     let mut after = vec![
         sized(read("multi", 3, "a"), None),
         sized(read("multi", 4, "b"), Some(5)),

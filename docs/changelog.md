@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `import` refuses an unknown field in a `context_reset`, as it does in every
+  other event; it was dropped silently.
 - `import-praktor` dates a session's undated first events by rhei's start
   before the session's first instant, so an unsealed session whose first event
   is undated imports again as it grows instead of conflicting with itself.

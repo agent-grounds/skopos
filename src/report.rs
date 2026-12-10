@@ -178,7 +178,7 @@ pub fn run(events: &[Event], id: &str) -> Result<RunReport> {
                 result.asserted_outcome = Some(*outcome);
             }
             EventData::ImportSummary(coverage) => result.import_coverage.push(coverage.clone()),
-            EventData::ContextReset => {}
+            EventData::ContextReset {} => {}
         }
     }
     result.files = files.into_values().collect();
