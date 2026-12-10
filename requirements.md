@@ -63,7 +63,8 @@ SQLite stores normalized events and no raw transcripts. [§GOAL-evidence](docs/g
 
 Validate all input before committing it in one transaction. Malformed input,
 conflicting event IDs, inconsistent run metadata, invalid ordering, and events
-after a run is sealed reject the whole batch. An identical event ID and record
+after a run is sealed reject the whole batch, which leaves the ledger as it was
+and creates none where there was none. An identical event ID and record
 is an idempotent duplicate. Duplicate sequences within an agent/session are
 rejected. Input order supplies sequencing; output follows durable insertion
 order. Importing a changed frozen native snapshot under the same run ID is

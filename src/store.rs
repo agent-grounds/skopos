@@ -69,23 +69,68 @@ pub fn import(path: &Path, incoming: &[Event]) -> Result<ImportResult> {
 /// Like `import`, but `place` first numbers the incoming events against those
 /// stored, in the same transaction (§FS-praktor.5), and an event whose ID another
 /// run already holds is a copy: the first is kept and the copy counted, as
-/// praktor's identities ask. §FS-praktor.4
+/// praktor's identities ask. Where no ledger is yet, `place` also numbers them
+/// against none first, so a refused batch creates none. §FS-praktor.4 §FS-ledger.1
 pub fn import_keeping_first(
     path: &Path,
     incoming: &[Event],
-    place: impl FnOnce(&[Event], &[Event]) -> Result<Vec<Event>>,
+    place: impl FnMut(&[Event], &[Event]) -> Result<Vec<Event>>,
 ) -> Result<(ImportResult, usize)> {
     ingest(path, incoming, true, place)
+}
+
+/// What a batch adds to `stored`, once the history they make together is valid:
+/// the new events, and the identical duplicates and the copies left out. §FS-ledger.1
+struct Merged {
+    added: Vec<Event>,
+    duplicates: usize,
+    repeated: usize,
+}
+
+fn merge(mut all: Vec<Event>, incoming: Vec<Event>, keep_first: bool) -> Result<Merged> {
+    let mut known: BTreeMap<String, Event> = all
+        .iter()
+        .map(|event| (event.event_id.clone(), event.clone()))
+        .collect();
+    let mut merged = Merged {
+        added: Vec::new(),
+        duplicates: 0,
+        repeated: 0,
+    };
+    for event in incoming {
+        if let Some(previous) = known.get(&event.event_id) {
+            if keep_first && previous.run_id != event.run_id {
+                merged.repeated += 1;
+                continue;
+            }
+            ensure!(
+                previous == &event,
+                "conflicting event ID {}",
+                validation::origin(&event)
+            );
+            merged.duplicates += 1;
+        } else {
+            known.insert(event.event_id.clone(), event.clone());
+            all.push(event.clone());
+            merged.added.push(event);
+        }
+    }
+    validation::history(&all)?;
+    Ok(merged)
 }
 
 fn ingest(
     path: &Path,
     incoming: &[Event],
     keep_first: bool,
-    place: impl FnOnce(&[Event], &[Event]) -> Result<Vec<Event>>,
+    mut place: impl FnMut(&[Event], &[Event]) -> Result<Vec<Event>>,
 ) -> Result<(ImportResult, usize)> {
     for event in incoming {
         validation::event(event)?;
+    }
+    // A batch refused where no ledger is yet leaves none behind. §FS-ledger.1
+    if !path.exists() {
+        merge(Vec::new(), place(&[], incoming)?, keep_first)?;
     }
     if let Some(parent) = path.parent().filter(|p| !p.as_os_str().is_empty()) {
         std::fs::create_dir_all(parent).context("creating ledger directory")?;
@@ -94,34 +139,10 @@ fn ingest(
     connection.busy_timeout(Duration::from_secs(5))?;
     schema(&connection, true)?;
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let mut all = records(&tx)?;
-    let incoming = place(&all, incoming)?;
-    let mut known: BTreeMap<String, Event> = all
-        .iter()
-        .map(|event| (event.event_id.clone(), event.clone()))
-        .collect();
-    let mut added = Vec::new();
-    let (mut duplicates, mut repeated) = (0, 0);
-    for event in &incoming {
-        if let Some(previous) = known.get(&event.event_id) {
-            if keep_first && previous.run_id != event.run_id {
-                repeated += 1;
-                continue;
-            }
-            ensure!(
-                previous == event,
-                "conflicting event ID {}",
-                validation::origin(event)
-            );
-            duplicates += 1;
-        } else {
-            known.insert(event.event_id.clone(), event.clone());
-            all.push(event.clone());
-            added.push(event);
-        }
-    }
-    validation::history(&all)?;
-    for event in &added {
+    let stored = records(&tx)?;
+    let incoming = place(&stored, incoming)?;
+    let merged = merge(stored, incoming, keep_first)?;
+    for event in &merged.added {
         tx.execute(
             "INSERT INTO events(event_id,run_id,agent_id,session_id,sequence,record)
              VALUES (?1,?2,?3,?4,?5,?6)",
@@ -138,10 +159,10 @@ fn ingest(
     tx.commit()?;
     let result = ImportResult {
         schema: "skopos.import.v1",
-        inserted: added.len(),
-        duplicates,
+        inserted: merged.added.len(),
+        duplicates: merged.duplicates,
     };
-    Ok((result, repeated))
+    Ok((result, merged.repeated))
 }
 
 pub fn load(path: &Path) -> Result<Vec<Event>> {

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A refused `import`, `import-pi` or `import-praktor` creates no ledger where
+  there was none. The schema was written before the batch was judged, so a
+  first import refused for its ordering or a conflicting event ID left an
+  empty ledger behind, and a query then reported no events instead of saying
+  to import first.
 - `import-praktor` takes the headers of a resumed session, which name one
   session, as one run, in one stream or across imports: a later header's events
   are numbered after those the run already holds, its context continues the

@@ -47,8 +47,31 @@ fn inconsistent_metadata_sequences_and_epochs_roll_back() {
             2 => second.epoch = 1,
             _ => second.task_id = "different".into(),
         }
+        assert!(store::import(&db, &[first.clone(), second.clone()]).is_err());
+        assert!(!db.exists(), "a refused first batch creates no ledger");
+        store::import(&db, &[read("other", 1, "a.rs")]).unwrap();
         assert!(store::import(&db, &[first, second]).is_err());
-        assert!(store::load(&db).unwrap().is_empty());
+        assert_eq!(store::load(&db).unwrap().len(), 1);
+    }
+}
+
+/// A batch refused where there is no ledger creates none, nor its directory, so
+/// a query still says to import first. §FS-ledger.1
+#[test]
+fn a_refused_first_import_creates_no_ledger() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().join(".skopos").join("ledger.sqlite3");
+    let mut conflict = read("run", 1, "b.rs");
+    conflict.step = 7;
+    for batch in [
+        vec![read("run", 2, "a.rs"), read("run", 1, "b.rs")],
+        vec![read("run", 1, "a.rs"), conflict],
+        vec![end(&read("run", 1, "a.rs")), read("run", 3, "b.rs")],
+    ] {
+        assert!(store::import(&db, &batch).is_err());
+        assert!(!db.parent().unwrap().exists());
+        let missing = store::load(&db).unwrap_err().to_string();
+        assert!(missing.contains("ledger not found"), "{missing}");
     }
 }
 
