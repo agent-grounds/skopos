@@ -120,7 +120,10 @@ nonnegative integer, a limit that is not a positive one) are counted as coverage
 gaps and omitted from read associations; none refuses the session. In
 particular arbitrary `bash` output and images are not parsed as file reads.
 Path normalization is lexical; it does not resolve symlinks or verify which
-physical file a custom tool opened. Tool calls from the same assistant message share a logical step, so their result
+physical file a custom tool opened. It first does what Pi's tools do to a path:
+a leading `@` is dropped and a Unicode space reads as a space. A path Pi expands
+from the home directory (`~` or `~/…`) is a coverage gap, as the session does not
+record that directory. Tool calls from the same assistant message share a logical step, so their result
 arrival order cannot invent a sequential relationship. Model identity comes
 from that assistant message. Compaction resets pending tool calls.
 

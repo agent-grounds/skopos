@@ -192,6 +192,36 @@ fn a_colon_in_a_file_name_is_read_and_a_url_is_a_coverage_gap() {
     }
 }
 
+/// A path is read as Pi's tools resolve it, and a home-relative one is a gap. §FS-pi.2
+#[test]
+fn paths_are_read_as_pi_resolves_them() {
+    let values: Vec<Value> = PI
+        .lines()
+        .take(4)
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    for (path, recorded) in [
+        ("@docs/spec.md", Some("docs/spec.md")),
+        ("@/demo/repo/src/lib.rs", Some("src/lib.rs")),
+        ("docs/two\u{a0}words.md", Some("docs/two words.md")),
+        ("~/.bashrc", None),
+        ("~", None),
+        ("@~/repo/docs/spec.md", None),
+        ("docs/~notes.md", Some("docs/~notes.md")),
+    ] {
+        let mut changed = values.clone();
+        changed[2]["message"]["content"][0]["arguments"]["path"] = json!(path);
+        let events = pi::parse(Cursor::new(lines(&changed)), &pi_options()).unwrap();
+        let profile = report::run(&events, "native").unwrap();
+        let files: Vec<_> = profile.files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(files, recorded.into_iter().collect::<Vec<_>>(), "{path}");
+        assert_eq!(
+            profile.import_coverage[0].unsupported_tool_results,
+            u64::from(recorded.is_none())
+        );
+    }
+}
+
 #[test]
 fn eof_does_not_seal_a_run_and_unbounded_requests_preserve_offsets() {
     let mut options = pi_options();

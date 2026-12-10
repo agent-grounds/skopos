@@ -25,6 +25,24 @@ fn requested(arguments: &Value) -> Option<RequestedRange> {
     Some(RequestedRange { start, end })
 }
 
+/// The path as Pi's tools resolve it: a leading `@` dropped and a Unicode space read
+/// as a space; `None` for a home-relative path, whose home the session does not
+/// record, or one outside `cwd`. §FS-pi.2
+fn resolve(cwd: &str, raw: &str) -> Option<String> {
+    let spaced: String = raw
+        .chars()
+        .map(|c| match c {
+            '\u{a0}' | '\u{2000}'..='\u{200a}' | '\u{202f}' | '\u{205f}' | '\u{3000}' => ' ',
+            c => c,
+        })
+        .collect();
+    let path = spaced.strip_prefix('@').unwrap_or(&spaced);
+    if path == "~" || path.starts_with("~/") {
+        return None;
+    }
+    local_path(cwd, path)
+}
+
 /// A supported result's event; `None` is a coverage gap, never a refusal. §FS-pi.2
 pub(crate) fn result(call: &Call, message: &Value, cwd: &str) -> Option<EventData> {
     if message.get("toolName").and_then(Value::as_str) != Some(call.name.as_str()) {
@@ -34,7 +52,7 @@ pub(crate) fn result(call: &Call, message: &Value, cwd: &str) -> Option<EventDat
         .arguments
         .get("path")
         .and_then(Value::as_str)
-        .and_then(|path| local_path(cwd, path))?;
+        .and_then(|raw| resolve(cwd, raw))?;
     if matches!(call.name.as_str(), "edit" | "write") {
         return Some(EventData::Edit { path });
     }

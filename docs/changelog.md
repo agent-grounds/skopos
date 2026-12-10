@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `import-pi` reads a path as Pi's tools resolve it: a leading `@` is dropped
+  and a Unicode space reads as a space, so `@src/a.rs` is `src/a.rs`. A path
+  Pi expands from the home directory (`~/…`) is a coverage gap rather than a
+  repository file named `~`.
 - A colon inside a file name, as in `docs/notes:2026.md`, is part of a
   repository path: `import` accepts it, and `import-pi` and `import-praktor`
   record the read instead of counting it as a gap or outside the worktree.
