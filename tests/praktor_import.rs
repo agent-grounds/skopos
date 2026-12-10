@@ -283,3 +283,24 @@ fn recorded_evidence_leaves_harness_attachments_out() {
         .unwrap();
     assert_eq!(edge["support"], 2, "{all}");
 }
+
+/// Counts praktor states that sum past u64 refuse the stream, never wrap. §FS-praktor.4
+#[test]
+fn counts_that_sum_past_u64_refuse_the_stream() {
+    let site = Site::new();
+    let huge = site
+        .stream(READ)
+        .replacen(
+            "\"unsupported\":0",
+            &format!("\"unsupported\":{}", u64::MAX),
+            1,
+        )
+        .replacen("\"unpaired_calls\":0", "\"unpaired_calls\":1", 1);
+    let refused = site.skopos(&["import-praktor", "-", "--complete"], Some(&huge));
+    assert!(
+        !refused.ok && refused.err.contains("exceed u64") && refused.err.contains(READ_SESSION),
+        "{}",
+        refused.err
+    );
+    assert!(!site.db.exists());
+}

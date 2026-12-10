@@ -8,7 +8,7 @@ use crate::checkout::{Attribution, RevisionSource};
 use crate::event::{self, *};
 use crate::praktor::{self, Access, Form, Item, Scope, Session, Source};
 use crate::validation::local_path;
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;
@@ -288,18 +288,28 @@ pub fn session(
     let whole = session.whole();
     // EOF proves nothing; praktor's own word that events wait keeps a run open. §FS-praktor.4
     b.run.broken |= !whole || counts.pending > 0 || coverage.open == Some(true);
+    // A sum past u64 refuses the stream rather than wrap or panic. §FS-praktor.4
+    let sum = |total: u64, count: u64| {
+        let message = || format!("praktor's counts for session {id} exceed u64");
+        total.checked_add(count).with_context(message)
+    };
+    let unsupported = [
+        counts.unpaired_calls,
+        counts.unpaired_results,
+        counts.unsupported,
+        counts.unattributed,
+        counts.unobserved,
+        counts.unrecognized,
+        seen.searches,
+        seen.outside,
+    ];
+    let reads = seen.recorded_reads + seen.inferred_reads + seen.attached_reads;
     let total = &mut b.run.coverage;
-    total.selected_entries += counts.lines;
-    total.recognized_reads += seen.recorded_reads + seen.inferred_reads + seen.attached_reads;
-    total.unsupported_tool_results += counts.unpaired_calls
-        + counts.unpaired_results
-        + counts.unsupported
-        + counts.unattributed
-        + counts.unobserved
-        + counts.unrecognized
-        + seen.searches
-        + seen.outside;
-    total.failed_tool_results += counts.failed;
+    total.selected_entries = sum(total.selected_entries, counts.lines)?;
+    total.recognized_reads = sum(total.recognized_reads, reads)?;
+    let before = total.unsupported_tool_results;
+    total.unsupported_tool_results = unsupported.into_iter().try_fold(before, sum)?;
+    total.failed_tool_results = sum(total.failed_tool_results, counts.failed)?;
     b.run.closing = closing.or(b.run.closing.take());
     // A resumed session is sealed once, after its last header, counting all of them. §FS-praktor.5
     let sealed = options.complete && last && !b.run.broken;

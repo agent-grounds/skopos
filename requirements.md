@@ -229,9 +229,10 @@ summary is written only when sealing, so an unsealed session imports again as
 it grows. It counts praktor's `lines` as entries, the session's reads in the
 worktree, as unsupported praktor's unpaired calls and results, unsupported
 records, unattributed, unobserved and unrecognized commands plus the searches
-and outside paths not stored, and praktor's `failed` as failed. praktor names
-no subject for a command it cannot show ran, so a failed path never becomes a
-read, while a call whose status is `error` keeps the subjects it touched.
+and outside paths not stored, and praktor's `failed` as failed. Counts that sum
+past 2^64 - 1 refuse the stream rather than wrap. praktor names no subject for a
+command it cannot show ran, so a failed path never becomes a read, while a call
+whose status is `error` keeps the subjects it touched.
 
 A session praktor could not read, whose header carries the `unreadable` reason,
 imports nothing; its path is reported. An observation whose key the ledger or
