@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `import-praktor` takes the headers of a resumed session, which name one
+  session, as one run, in one stream or across imports: a later header's events
+  are numbered after those the run already holds, its context continues the
+  run's epoch, and the run is sealed once, after its last header, with one
+  summary counting all of them, and only when the stream holds all of it. A
+  resumed session no longer refuses the whole stream, and a refusal names the
+  session and run along with the event ID.
 - `import` refuses an unknown field in a `context_reset`, as it does in every
   other event; it was dropped silently.
 - `import-praktor` dates a session's undated first events by rhei's start

@@ -50,42 +50,54 @@ pub struct SessionReport {
     pub observed: Observed,
 }
 
+/// Where a run stands after the headers of it mapped so far: the next header of
+/// a resumed session continues its numbers, epoch and observations. §FS-praktor.5
+#[derive(Default)]
+pub struct Run {
+    sequence: u64,
+    step: u64,
+    epoch: u64,
+    ids: BTreeSet<String>,
+    coverage: event::Coverage,
+    closing: Option<String>,
+    /// A header of it is not whole, is held open, or did not map.
+    pub broken: bool,
+    pub sealed: bool,
+}
+
 struct Builder<'a> {
-    run: &'a str,
+    id: &'a str,
     task: String,
     agent: &'a str,
     on: &'a Attribution,
     model: Option<String>,
-    epoch: u64,
-    sequence: u64,
-    step: u64,
-    ids: BTreeSet<String>,
+    run: &'a mut Run,
     events: Vec<Event>,
 }
 
 impl Builder<'_> {
     fn push(&mut self, key: impl Serialize, timestamp: &str, data: EventData) {
-        self.sequence += 1;
+        self.run.sequence += 1;
         let key = serde_json::to_vec(&key).expect("string tuple serialization cannot fail");
         let id = format!("praktor:{:x}", Sha256::digest(key));
-        // A subject a record names twice is one observation.
-        if !self.ids.insert(id.clone()) {
+        // A subject a record, or two headers of a run, name twice is one observation.
+        if !self.run.ids.insert(id.clone()) {
             return;
         }
         self.events.push(Event {
             schema: SCHEMA.to_string(),
             event_id: id,
-            run_id: self.run.to_string(),
+            run_id: self.id.to_string(),
             task_id: self.task.clone(),
             repository: self.on.repository.clone(),
             worktree: self.on.worktree.clone(),
             revision: self.on.revision.clone(),
             agent_id: self.agent.to_string(),
-            session_id: self.run.to_string(),
+            session_id: self.id.to_string(),
             model: self.model.clone(),
-            epoch: self.epoch,
-            sequence: self.sequence,
-            step: self.step,
+            epoch: self.run.epoch,
+            sequence: self.run.sequence,
+            step: self.run.step,
             timestamp: timestamp.to_string(),
             data,
         });
@@ -136,12 +148,15 @@ fn instants(session: &Session) -> Option<(Vec<String>, Option<String>)> {
     Some((filled, last.cloned()))
 }
 
-/// One session's events and report; `None` when no instant dates it. §FS-praktor.3
+/// One header's events and report, continuing `run`; `None` when no instant dates
+/// it. The run's `last` header seals it. §FS-praktor.3 §FS-praktor.5
 pub fn session(
     session: &Session,
     id: &str,
     on: &Attribution,
     options: &Options,
+    run: &mut Run,
+    last: bool,
 ) -> Result<Option<(Vec<Event>, SessionReport)>> {
     let header = &session.header;
     let Some((instants, closing)) = instants(session) else {
@@ -153,7 +168,7 @@ pub fn session(
         .or_else(|| header.rhei.as_ref().and_then(|r| r.task.clone()))
         .unwrap_or_else(|| id.split('/').next().unwrap_or(id).to_string());
     let mut b = Builder {
-        run: id,
+        id,
         task,
         agent: options
             .agent
@@ -162,10 +177,7 @@ pub fn session(
             .unwrap_or("unknown"),
         on,
         model: header.model.clone(),
-        epoch: 0,
-        sequence: 0,
-        step: 0,
-        ids: BTreeSet::new(),
+        run,
         events: Vec::new(),
     };
     let mut seen = Observed::default();
@@ -174,7 +186,7 @@ pub fn session(
         match item {
             Item::Tool(tool) => {
                 if last_step != Some(tool.step.as_str()) {
-                    b.step += 1;
+                    b.run.step += 1;
                     last_step = Some(&tool.step);
                 }
                 b.model = tool.model.clone().or_else(|| header.model.clone());
@@ -231,11 +243,11 @@ pub fn session(
                 }
             }
             Item::Context(context) => {
-                b.step += 1;
+                b.run.step += 1;
                 last_step = None;
                 if context.kind != "attachment" {
                     // A compaction, a clear, or a boundary of a kind not known yet.
-                    b.epoch += 1;
+                    b.run.epoch += 1;
                     seen.context_resets += 1;
                     b.push(
                         ("boundary", id, &context.id),
@@ -275,31 +287,35 @@ pub fn session(
     let counts = &coverage.counts;
     let whole = session.whole();
     // EOF proves nothing; praktor's own word that events wait keeps a run open. §FS-praktor.4
-    let sealed = options.complete && whole && counts.pending == 0 && coverage.open != Some(true);
+    b.run.broken |= !whole || counts.pending > 0 || coverage.open == Some(true);
+    let total = &mut b.run.coverage;
+    total.selected_entries += counts.lines;
+    total.recognized_reads += seen.recorded_reads + seen.inferred_reads + seen.attached_reads;
+    total.unsupported_tool_results += counts.unpaired_calls
+        + counts.unpaired_results
+        + counts.unsupported
+        + counts.unattributed
+        + counts.unobserved
+        + counts.unrecognized
+        + seen.searches
+        + seen.outside;
+    total.failed_tool_results += counts.failed;
+    b.run.closing = closing.or(b.run.closing.take());
+    // A resumed session is sealed once, after its last header, counting all of them. §FS-praktor.5
+    let sealed = options.complete && last && !b.run.broken;
     if sealed {
-        let Some(closing) = closing else {
+        let Some(closing) = b.run.closing.clone() else {
             return Ok(None);
         };
-        let summary = event::Coverage {
-            selected_entries: counts.lines,
-            recognized_reads: seen.recorded_reads + seen.inferred_reads + seen.attached_reads,
-            unsupported_tool_results: counts.unpaired_calls
-                + counts.unpaired_results
-                + counts.unsupported
-                + counts.unattributed
-                + counts.unobserved
-                + counts.unrecognized
-                + seen.searches
-                + seen.outside,
-            failed_tool_results: counts.failed,
-        };
-        b.step += 1;
-        b.push(("summary", id), &closing, EventData::ImportSummary(summary));
-        b.step += 1;
+        let summary = EventData::ImportSummary(b.run.coverage.clone());
+        b.run.step += 1;
+        b.push(("summary", id), &closing, summary);
+        b.run.step += 1;
         let end = EventData::RunEnd {
             outcome: Outcome::Unknown,
         };
         b.push(("end", id), &closing, end);
+        b.run.sealed = true;
     }
     let report = SessionReport {
         session: id.to_string(),

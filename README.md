@@ -94,11 +94,12 @@ remote's owner and name, the checkout's root, and the header's `commit`, else
 today's `HEAD`, which the output marks `checkout`. A stream of any version but 1
 is refused before the ledger is opened. Unreadable, cut, unattributed and open
 sessions are reported, and only a whole one praktor does not hold open is
-sealed. `--agent ID` names each session's role, such as the Rhei state that
+sealed. The headers of a resumed session are one run, whether they come in one
+stream or several; import its logs together to seal it. `--agent ID` names each session's role, such as the Rhei state that
 started it, and `graph`, `related`, `corpus`, `preload` and `sections` select it
 with `--agent`.
 Searches are counted, not stored, and harness-attached files are a separate
-evidence that only `--evidence all` counts. [§FS-praktor](requirements.md#fs-praktor-import-a-praktor-event-stream) [§FS-analysis.5](requirements.md#5-agent-selection)
+evidence that only `--evidence all` counts. [§FS-praktor](requirements.md#fs-praktor-import-a-praktor-event-stream) [§FS-praktor.5](requirements.md#5-resumed-sessions) [§FS-analysis.5](requirements.md#5-agent-selection)
 
 For other runtimes, produce normalized [event JSONL](docs/events.md) and use
 `skopos import FILE` or `skopos import -`. Existing Rhei IDs can be preserved for

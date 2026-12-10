@@ -220,7 +220,8 @@ added later changes. So an event keeps its instant as an unsealed session grows
 
 `--complete` seals each whole session with unknown outcome after its
 `import_summary`, unless praktor holds events back as `pending` or calls the
-source `open`; EOF establishes nothing, and nothing is sealed without it. The
+source `open`; EOF establishes nothing, and nothing is sealed without it. A
+resumed session is sealed once, as one run ([§FS-praktor.5](requirements.md#5-resumed-sessions)). The
 summary is written only when sealing, so an unsealed session imports again as
 it grows. It counts praktor's `lines` as entries, the session's reads in the
 worktree, as unsupported praktor's unpaired calls and results, unsupported
@@ -242,6 +243,25 @@ counts; whether the stream ended, praktor's exit code and whether it was cut;
 each imported session's run, task, agent, repository, worktree, revision and its source,
 whether it was whole and sealed, and its observation counts; and the unreadable
 and unattributed sessions with their paths and reasons.
+
+## 5. Resumed sessions
+
+A resumed session leaves a header for each log it wrote, all naming the one
+session, so they are one run ([§FS-praktor.2](requirements.md#2-attribution)). Whether its headers arrive in one
+stream or in separate imports, each later one continues the run: its events
+take sequence and step numbers after those the stream already mapped or the
+ledger already holds for the run, and its context goes on from the epoch the
+run reached. An observation two of its headers both hold is one. A stored event
+keeps its numbers, so reimporting a stream, or its headers grouped another way,
+adds nothing. Instants stay each header's own ([§FS-praktor.3](requirements.md#3-observations)), and a run keeps
+one agent, so a later header imported under another is refused.
+
+The run is whole when every header naming it is whole and mapped and the stream
+holds every event the ledger holds for it. Only a whole run is sealed, once,
+after its last header, with one summary counting all of its headers; each header
+reports the run's seal. A run sealed before a later header arrived refuses it,
+as an event after a seal is refused ([§FS-ledger.1](requirements.md#1-import-and-persistence)). A refusal names the session
+and run it concerns, not only an event ID.
 
 # FS-analysis: descriptive context profiles
 

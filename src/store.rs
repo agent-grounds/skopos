@@ -63,16 +63,27 @@ fn records(connection: &Connection) -> Result<Vec<Event>> {
 }
 
 pub fn import(path: &Path, incoming: &[Event]) -> Result<ImportResult> {
-    ingest(path, incoming, false).map(|(result, _)| result)
+    ingest(path, incoming, false, |_, incoming| Ok(incoming.to_vec())).map(|(result, _)| result)
 }
 
-/// Like `import`, but an event whose ID another run already holds is a copy:
-/// the first is kept and the copy counted, as praktor's identities ask. §FS-praktor.4
-pub fn import_keeping_first(path: &Path, incoming: &[Event]) -> Result<(ImportResult, usize)> {
-    ingest(path, incoming, true)
+/// Like `import`, but `place` first numbers the incoming events against those
+/// stored, in the same transaction (§FS-praktor.5), and an event whose ID another
+/// run already holds is a copy: the first is kept and the copy counted, as
+/// praktor's identities ask. §FS-praktor.4
+pub fn import_keeping_first(
+    path: &Path,
+    incoming: &[Event],
+    place: impl FnOnce(&[Event], &[Event]) -> Result<Vec<Event>>,
+) -> Result<(ImportResult, usize)> {
+    ingest(path, incoming, true, place)
 }
 
-fn ingest(path: &Path, incoming: &[Event], keep_first: bool) -> Result<(ImportResult, usize)> {
+fn ingest(
+    path: &Path,
+    incoming: &[Event],
+    keep_first: bool,
+    place: impl FnOnce(&[Event], &[Event]) -> Result<Vec<Event>>,
+) -> Result<(ImportResult, usize)> {
     for event in incoming {
         validation::event(event)?;
     }
@@ -84,19 +95,24 @@ fn ingest(path: &Path, incoming: &[Event], keep_first: bool) -> Result<(ImportRe
     schema(&connection, true)?;
     let tx = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let mut all = records(&tx)?;
+    let incoming = place(&all, incoming)?;
     let mut known: BTreeMap<String, Event> = all
         .iter()
         .map(|event| (event.event_id.clone(), event.clone()))
         .collect();
     let mut added = Vec::new();
     let (mut duplicates, mut repeated) = (0, 0);
-    for event in incoming {
+    for event in &incoming {
         if let Some(previous) = known.get(&event.event_id) {
             if keep_first && previous.run_id != event.run_id {
                 repeated += 1;
                 continue;
             }
-            ensure!(previous == event, "conflicting event ID {}", event.event_id);
+            ensure!(
+                previous == event,
+                "conflicting event ID {}",
+                validation::origin(event)
+            );
             duplicates += 1;
         } else {
             known.insert(event.event_id.clone(), event.clone());

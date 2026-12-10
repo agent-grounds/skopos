@@ -189,6 +189,12 @@ fn validate_read(read: &Read) -> Result<()> {
     Ok(())
 }
 
+/// An event ID with the run and session it belongs to, for a refusal to name. §FS-praktor.5
+pub(crate) fn origin(event: &Event) -> String {
+    let (id, run, session) = (&event.event_id, &event.run_id, &event.session_id);
+    format!("{id} in session {session} of run {run}")
+}
+
 /// Validate insertion order after exact duplicates have been removed. §FS-ledger.1
 pub fn history(events: &[Event]) -> Result<()> {
     let mut ids = BTreeSet::new();
@@ -196,16 +202,17 @@ pub fn history(events: &[Event]) -> Result<()> {
     let mut sessions: BTreeMap<(&str, &str, &str), &Event> = BTreeMap::new();
     let mut sealed = BTreeSet::new();
     for current in events {
-        event(current).with_context(|| format!("event {}", current.event_id))?;
+        event(current).with_context(|| format!("event {}", origin(current)))?;
         ensure!(
             ids.insert(&current.event_id),
             "duplicate event ID {}",
-            current.event_id
+            origin(current)
         );
         ensure!(
             !sealed.contains(&current.run_id),
-            "run {} is sealed",
-            current.run_id
+            "run {} is sealed: event {} follows its end",
+            current.run_id,
+            origin(current)
         );
         if let Some(first) = runs.get(current.run_id.as_str()) {
             ensure!(
@@ -213,8 +220,9 @@ pub fn history(events: &[Event]) -> Result<()> {
                     && first.worktree == current.worktree
                     && first.revision == current.revision
                     && first.task_id == current.task_id,
-                "inconsistent metadata for run {}",
-                current.run_id
+                "inconsistent metadata for run {} at event {}",
+                current.run_id,
+                origin(current)
             );
         } else {
             runs.insert(&current.run_id, current);
@@ -228,7 +236,7 @@ pub fn history(events: &[Event]) -> Result<()> {
             ensure!(
                 current.sequence > previous.sequence && current.step >= previous.step,
                 "sequence/step does not advance in {}",
-                current.event_id
+                origin(current)
             );
             let valid_epoch = if matches!(current.data, EventData::ContextReset {}) {
                 current.epoch > previous.epoch
@@ -238,7 +246,7 @@ pub fn history(events: &[Event]) -> Result<()> {
             ensure!(
                 valid_epoch,
                 "epoch changes require context_reset: {}",
-                current.event_id
+                origin(current)
             );
         }
         if matches!(current.data, EventData::RunEnd { .. }) {

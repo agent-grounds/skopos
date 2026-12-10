@@ -61,8 +61,12 @@ fn import_praktor(
         agent,
         complete,
     };
-    let mapped = praktor_import::map(&stream, &mut resolver, &options)?;
-    let (stored, repeated) = store::import_keeping_first(db, &mapped.events)?;
+    let mut mapped = praktor_import::map(&stream, &mut resolver, &options)?;
+    let mut unsealed = BTreeSet::new();
+    let (stored, repeated) = store::import_keeping_first(db, &mapped.events, |held, incoming| {
+        praktor_import::place(held, incoming, &mut unsealed)
+    })?;
+    mapped.unseal(&unsealed);
     let mut output = json!({"schema":"skopos.import-praktor.v1", "inserted":stored.inserted,
         "duplicates":stored.duplicates, "repeated":repeated});
     output.as_object_mut().expect("a JSON object").extend(
